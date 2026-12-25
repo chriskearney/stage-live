@@ -527,8 +527,14 @@ const barsOf = (spots) =>
       : [];
   });
 // The neck right now: what sounds, what the hand keeps down around it, and the
-// next places to go, at most `far` of them. A chord counts as one place.
+// next places to go, at most `far` of them. A chord counts as one place. While
+// a Jam pad is held, there is nothing but its note.
 function handNow(far) {
+  if (jam)
+    return {
+      ...{ live: [jam.e], held: [], ahead: [], bars: [], mutes: [] },
+      home: jam.e[3],
+    };
   const frames = part.frames || [],
     here = handGroup(pos),
     name = (o) => o.s + "/" + o.f,

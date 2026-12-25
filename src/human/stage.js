@@ -95,16 +95,20 @@ export class HumanStage {
     this.pick.castShadow = true;
   }
   setTrack(part, acoustic) {
-    if (this.part === part) return;
-    this.part = part;
-    const kind = part[1] === 1 ? "bass" : acoustic ? "acoustic" : "electric",
+    const on = part.on || part; // a pad plays on the guitar of a part
+    if (this.part === part && this.plan === on.frames) return;
+    // What was worked out for a part holds until another one, or an edit.
+    if (this.plan !== on.frames) this.lines = new Map();
+    Object.assign(this, { part, plan: on.frames });
+    const kind = on[1] === 1 ? "bass" : acoustic ? "acoustic" : "electric",
       // Most electrics stop at 22 frets; the rest are there if the part needs them.
-      frets = kind === "electric" && part[3].every((e) => e[3] <= 22) ? 22 : 24,
-      id = kind + part[2].join() + "/" + frets;
+      frets = kind === "electric" && on[3].every((e) => e[3] <= 22) ? 22 : 24,
+      id = kind + on[2].join() + "/" + frets;
     if (id !== this.guitarId) {
       this.guitarId = id;
+      this.lines = new Map();
       if (this.guitar) this.scene.remove(this.guitar.group);
-      this.neck = new Neck(part[2], kind, frets);
+      this.neck = new Neck(on[2], kind, frets);
       this.guitar = new GuitarModel(this.neck);
       this.scene.add(this.guitar.group);
       this.guitar.group.add(this.pick);
@@ -127,19 +131,23 @@ export class HumanStage {
       this.#lay(!!this.flat);
       this.look = null;
     }
-    this.tl = fingerTimeline(part[3], this.api.ringFor, (f) =>
+    this.frames = part.frames || [];
+    this.homes = this.frames.map((f) => f[0]);
+    this.tl = this.lines.get(part) || this.#line(part);
+    this.lines.set(part, this.tl);
+    this.picking.load(this.frames, part[3]);
+    this.fret.load(this.tl, (t) => this.#home(t));
+  }
+  #line(part) {
+    const line = fingerTimeline(part[3], this.api.ringFor, (f) =>
       this.neck.pressX(f),
     );
     stagger(
-      this.tl,
+      line,
       this.neck,
       this.player.hands.L.fingers.map((g) => 2 * g.limbs[2].b.wide - 0.0016),
     );
-    this.frames = part.frames || [];
-    this.homes = this.frames.map((f) => f[0]);
-    this.picking.load(this.frames, part[3]);
-    this.fret.load(this.tl, (t) => this.#home(t));
-    this.pool = null;
+    return line;
   }
   #place(kind) {
     const g = this.guitar.group,
@@ -317,7 +325,7 @@ export class HumanStage {
       const e = this.part[3][j];
       if (seen.has(e[2])) continue;
       seen.add(e[2]);
-      const age = t - e[0];
+      const age = this.part.age ?? t - e[0];
       if (age < this.api.ringFor(e) && e[3] >= 0) {
         sounding.push(e);
         const s = st[e[2]];
@@ -409,7 +417,7 @@ export class HumanStage {
     this.#stand();
     this.on = [];
     this.#left(t);
-    this.#right(t);
+    this.#right(this.part.age ?? t);
     P.commit();
     this.#strings(t, live);
     this.scene.updateMatrixWorld(true);
@@ -452,8 +460,9 @@ export class HumanStage {
       lands: (c) => fret.lands(c),
     });
     // the attack that is under way, or about to be
-    const i = lastIndex(this.homes, t + 140);
-    this.marks.strokes(t, {
+    const now = this.part.age ?? t,
+      i = lastIndex(this.homes, now + 140);
+    this.marks.strokes(now, {
       neck,
       frame: this.frames[i],
       pick: this.handR.pick?.at,

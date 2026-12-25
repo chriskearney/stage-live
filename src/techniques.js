@@ -275,8 +275,34 @@ function jamNote(i) {
     h: $("pinch").classList.contains("on") ? "PH" : null,
   };
   let e = [pos, 8000, k === 1 ? 2 : 3, [4, 6, 7, 9, 11, 13, 14][i], 12, f, j];
-  jam = { e, nodes: [], i, start: ac.currentTime };
+  jam = { e, nodes: [], i, start: ac.currentTime, part: padPart(e), bend: 0 };
   sound(e, ac.currentTime + 0.006);
+}
+// The pad's note as a part of its own, for the guitar on the stage. A moment in
+// it stands for how far the string is bent: 300 ms for not at all, and 300 more
+// for every semitone.
+const padParts = new WeakMap();
+function padPart(e) {
+  const all = padParts.get(part) || {},
+    { h } = e[5],
+    id = e[3] + (h || "");
+  padParts.set(part, all);
+  if (!all[id]) {
+    const f = { h, live: true, pull: 0, o: 8000, b: [0, 0, 200, 0, 1000, 8] },
+      note = [0, 1500, ...e.slice(2, 5), f];
+    all[id] = Object.assign([...part], { 3: [note], on: part });
+    planTrack(all[id]);
+  }
+  e.finger = all[id][3][0].finger;
+  return Object.assign(all[id], { age: 0 });
+}
+// The moment in it that looks like the pad does now
+function padTime() {
+  const { e, part, bend } = jam,
+    { v, pull } = e[5],
+    // Vibrato rocks the string to one side and back.
+    rock = v ? motion(e, part.age / e[1])[0] - Math.max(0, pull) + 0.28 : 0;
+  return 300 + 300 * clamp(bend + rock, 0, 4);
 }
 function pull(value) {
   if (!jam) return;
@@ -289,8 +315,12 @@ function jamFrame() {
     endJam();
     return;
   }
-  let e = jam.e;
+  let { e, part } = jam;
   e[0] = pos - elapsed;
+  // The sound is there at once, a hand takes a moment.
+  const late = Math.exp((part.age - elapsed) / 35);
+  jam.bend = mix(Math.max(0, e[5].pull), jam.bend, late);
+  part.age = elapsed;
   let cents = 100 * motion(e, elapsed / 8000).reduce((a, b) => a + b);
   for (let n of jam.nodes)
     n.detune.setTargetAtTime(cents, ac.currentTime, 0.01);

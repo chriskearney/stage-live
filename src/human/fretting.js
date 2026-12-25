@@ -50,12 +50,13 @@ export class Fretting {
   }
   // `line`: what each finger does (timeline.js), `home(t)`: the hand's position
   load(line, home) {
-    const starts = line.starts.length ? line.starts : [0];
-    this.line = line;
-    this.home = home;
-    this.keys = starts.map((t, i) => ({ t, end: starts[i + 1] ?? t + 1500 }));
+    const starts = line.starts.length ? line.starts : [0],
+      { keys } = line;
+    line.keys ??= starts.map((t, i) => ({ t, end: starts[i + 1] ?? t + 1500 }));
+    line.needs ??= new Map();
+    Object.assign(this, { line, home, keys: line.keys, needs: line.needs });
     this.job = null;
-    this.needs = new Map();
+    if (keys) return; // it has been here before
     // A finger that is about to leave its string does not hold the hand back:
     // for how many ms before
     for (const lane of line.lanes)

@@ -14,7 +14,7 @@ const neckBox = $("neck"),
   neckInk = $("neckMap").getContext("2d"),
   NECK_ZOOM = 9;
 const neckFits = () =>
-  deck === "player" && k < 2 && !bandView && !jam && !!part.frames?.length;
+  deck === "player" && k < 2 && !bandView && !!part.frames?.length;
 const neckRoom = () => (neckBox.hidden ? 0 : neckBox.offsetWidth);
 function neckFrame() {
   const fits = neckFits();
@@ -55,6 +55,7 @@ const bendName = (semis) =>
   ] || semis.toFixed(1);
 // The lowest and highest frets the hand needs around now.
 function neckSpan(from, to) {
+  if (jam) return [jam.e[3], jam.e[3]];
   let low = 99,
     high = 0;
   const frames = part.frames;

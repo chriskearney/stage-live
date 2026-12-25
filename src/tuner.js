@@ -769,7 +769,7 @@ function songTuning({ tuned, tracks }) {
 // The guitar on the stage while tuning, which need not be the one in the song
 const standIns = {};
 function guitarOnStage() {
-  if (!tuning()) return part;
+  if (!tuning()) return jam ? jam.part : part;
   if (k < 2 && guitarOf(part) === tuneKind && part[2].length === tuneTo.length)
     return part;
   return (standIns[tuneKind + tuneTo.length] ??= Object.assign(

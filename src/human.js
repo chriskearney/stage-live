@@ -4,12 +4,13 @@ let human = null,
   humanOn = true,
   xray = false,
   humanTime = 0,
+  padsUntil = 0, // the picture follows the Jam pads until then
   split = true, // the player and the hand side by side
   splitLine = 0; // where the line between them is drawn
 // Every view but Player shows the guitar alone, whichever hands are chosen.
 const humanSuits = () =>
     !bandView &&
-    (tuning() || (k < 2 && !jam && !song?.micro)) &&
+    (tuning() || (k < 2 && !song?.micro)) &&
     (humanOn || deck !== "player"),
   humanFits = () => !!human && humanSuits(),
   // It is on its way. No other guitar stands in for it.
@@ -54,12 +55,15 @@ function humanDraw() {
     dt = Math.min(60, now - humanTime);
   humanTime = now;
   neckNow();
-  human.t = pos;
-  human.playing = playing;
+  if (jam) padsUntil = now + 1200;
+  // With the last pad let go, the camera takes its time to get back.
+  const pads = now < padsUntil;
+  human.t = human.part === jam?.part ? padTime() : pos;
+  human.playing = playing || pads;
   human.bench.shade(skinned ? 0 : 0x33190a);
   human.prepare(playing ? 3 : 9);
-  human.update(pos, {
-    live: playing ? 1 : 0.55,
+  human.update(human.t, {
+    live: playing || jam ? 1 : 0.55,
     pins: $("fingerGuide").classList.contains("on"),
     xray,
     flat: view === 10 ? "whole" : view > 8,
@@ -88,7 +92,7 @@ function humanDraw() {
     ...{ least: layout ? 0.32 : 0.42, centred: !!layout },
     ...(view === 11 ? pegRoom() : {}),
   });
-  human.moving ||= gliding;
+  human.moving ||= gliding || pads;
   // Keep drawing while the camera is still travelling.
   if (human.moving) lastFrame = "";
   if (view === 5 && human.kind !== kindShown) focusButtons();

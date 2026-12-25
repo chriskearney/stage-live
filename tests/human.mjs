@@ -613,6 +613,65 @@ E|--------------------------------|`,
   await page.click("#look");
   await page.locator("#behind").waitFor({ state: "visible" });
 
+  // A held pad is played on the same guitar by the same hand, which bends the
+  // string with it. Then everything is back as it was.
+  const press = (id) => page.locator(id).evaluate((b) => b.click()),
+    kept = () =>
+      page.evaluate(() =>
+        ["guitar", "part", "tl"].map(
+          (key) => window.humanStage[key] === window.was[key],
+        ),
+      ),
+    onPad = () =>
+      page.evaluate(() => {
+        const h = window.humanStage,
+          c = h.on.find((c) => c && !c.helps),
+          { push, amp } = h.strings[c.low];
+        return {
+          ...{ fret: c.fret, string: c.low, rings: amp > 0 },
+          ...{ push: Math.abs(push) * 1000, off: h.stats.err * 1000 },
+          whole: Math.abs(h.neck.bendPush(c.low, c.fret, 2)) * 1000,
+        };
+      });
+  await page.evaluate(() => {
+    const { guitar, part, tl } = window.humanStage;
+    window.was = { guitar, part, tl };
+  });
+  await press("#jam");
+  await page.keyboard.down("d");
+  await page.waitForFunction(() => window.humanStage.part !== window.was.part);
+  await frame();
+  assert.deepEqual(await kept(), [true, false, false]);
+  const flat = await onPad();
+  assert.deepEqual([flat.fret, flat.string, flat.rings], [7, 3, true]);
+  assert(flat.push < 0.1 && flat.off < 2, JSON.stringify(flat));
+  await page.keyboard.down("ArrowUp");
+  await page.waitForTimeout(400);
+  const bent = await onPad();
+  assert(
+    Math.abs(bent.push - bent.whole) < 0.2 && bent.whole > 4 && bent.off < 2,
+    JSON.stringify(bent),
+  );
+  await page.keyboard.up("ArrowUp");
+  await page.keyboard.up("d");
+  await page.waitForFunction(() => window.humanStage.part === window.was.part);
+  assert.deepEqual(await kept(), [true, true, true]);
+  await press("#jam");
+
+  // A note that is edited takes its finger along.
+  const agree = () =>
+    page.evaluate(() => {
+      const { part, tl } = window.humanStage;
+      return part[3].every((e) => (tl.byNote.get(e)?.fret ?? e[3]) === e[3]);
+    });
+  await press("#noteEdit");
+  for (const id of ["#pitchUp", "#noteUndo"]) {
+    await press(id);
+    await frame();
+    assert(await agree(), "the hand is where the note was before " + id);
+  }
+  await press("#noteDone");
+
   // Loop a riff and speed up after each pass
   await page.click("#toolsBtn");
   const pick = (label) =>

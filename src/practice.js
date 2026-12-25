@@ -324,14 +324,18 @@ function moveWords(frame) {
 let coachKey = "";
 function coach() {
   const frames = part.frames,
-    on = !!frames?.length && k < 2 && !jam;
+    on = !!frames?.length && k < 2;
   $("coach").hidden = !on;
   if (!on) return;
   const i = ix(frames, pos + 1),
-    key = [si, fi, i, isOn("ramp"), !!neckNow()].join();
+    key = [si, fi, i, jam?.e[3], isOn("ramp"), !!neckNow()].join();
   if (key === coachKey) return;
   coachKey = key;
-  $("nowMove").textContent = i < 0 ? "Get ready" : moveWords(frames[i][1]);
+  $("nowMove").textContent = jam
+    ? noteWords(jam.e)
+    : i < 0
+      ? "Get ready"
+      : moveWords(frames[i][1]);
   $("nextMove").textContent = frames[i + 1]
     ? moveWords(frames[i + 1][1])
     : "End of the part";
