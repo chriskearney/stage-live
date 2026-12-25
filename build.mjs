@@ -14,7 +14,9 @@ import { catalog, collect, examples } from "./catalog.mjs";
 
 const text = (p) => readFileSync(p, "utf8").replace(/^\uFEFF/, "");
 const base64 = (data) => data.toString("base64");
-const zip = (src) => base64(gzipSync(src, { level: 9 }));
+// The tenth byte names the system that packed it. Without it, the same source
+// gives the same page everywhere.
+const zip = (src) => base64(gzipSync(src, { level: 9 }).fill(255, 9, 10));
 const opts = {
   bundle: true,
   write: false,
@@ -65,7 +67,7 @@ if (art) console.log("Headstock:", art);
 const humanFiles = Object.fromEntries(
   readdirSync("assets/human").map((n) => [
     n,
-    base64(gzipSync(readFileSync("assets/human/" + n), { level: 9 })),
+    zip(readFileSync("assets/human/" + n)),
   ]),
 );
 const boot = `(async()=>{
