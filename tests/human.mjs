@@ -57,6 +57,48 @@ try {
     await on.locator("#list button").nth(i).click();
   };
 
+  // Nothing shows half built, and no other guitar stands in for the real one:
+  // the opening screen stays until it is there, and then it goes.
+  const checkStart = async () => {
+    const page = await chrome.newPage({
+      viewport: { width: 1320, height: 890 },
+    });
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      // The model comes late, as it does on a phone.
+      let open;
+      Object.defineProperty(window, "humanFile", {
+        get: () => async (name) => {
+          await new Promise((done) => setTimeout(done, 700));
+          return open(name);
+        },
+        set: (f) => (open = f),
+      });
+      window.bare = []; // for every picture without it: is the guitar there?
+      const look = () => {
+        if (
+          document.querySelector("main") &&
+          !document.querySelector("#curtain:not(.up)")
+        )
+          window.bare.push(!!window.humanStage?.part);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto(pathToFileURL(resolve("dist/Stage-Live.html")).href, {
+      waitUntil: "commit",
+    });
+    await page.waitForSelector("#curtain");
+    await page.waitForSelector("#curtain", {
+      state: "detached",
+      timeout: 30000,
+    });
+    const bare = await page.evaluate(() => window.bare);
+    assert(bare.length > 5 && bare.every(Boolean), "the start shows too much");
+    await page.close();
+  };
+  await checkStart();
+
   // Every planted fingertip must sit on its string and fret. A page per song.
   let poses = 0,
     off = 0;

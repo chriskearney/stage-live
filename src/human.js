@@ -1,16 +1,19 @@
 // Glue between the shared player scripts and the human view (src/human/*.js are ES modules).
 let human = null,
+  humanWait = true, // until it is unpacked, or cannot be
   humanOn = true,
   xray = false,
   humanTime = 0,
   split = true, // the player and the hand side by side
   splitLine = 0; // where the line between them is drawn
 // Every view but Player shows the guitar alone, whichever hands are chosen.
-const humanFits = () =>
-  !!human &&
-  !bandView &&
-  (tuning() || (k < 2 && !jam && !song?.micro)) &&
-  (humanOn || deck !== "player");
+const humanSuits = () =>
+    !bandView &&
+    (tuning() || (k < 2 && !jam && !song?.micro)) &&
+    (humanOn || deck !== "player"),
+  humanFits = () => !!human && humanSuits(),
+  // It is on its way. No other guitar stands in for it.
+  humanComing = () => humanWait && humanSuits();
 const stacked = () => stage.clientWidth <= 600 && stage.clientHeight > 420,
   splitFits = () =>
     deck === "player" && humanFits() && (stage.clientWidth > 600 || stacked()),
@@ -112,10 +115,15 @@ function focusOn(i) {
   human.recentre();
 }
 focusIds.forEach((id, i) => ($(id).onclick = () => focusOn(i + 5)));
-startHuman().catch((e) => {
-  console.error(e);
-  humanOn = false;
-});
+startHuman()
+  .catch((e) => {
+    console.error(e);
+    humanOn = false;
+  })
+  .finally(() => {
+    humanWait = false;
+    dirty = true;
+  });
 function humanButtons() {
   const fits = humanFits();
   $("look").hidden = !human || bandView || k > 1 || !!song?.micro;

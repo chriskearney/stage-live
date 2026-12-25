@@ -527,6 +527,7 @@ function draw(changed = false) {
     neckRoom(),
     $("hands").className,
     humanFits(),
+    humanComing(),
     xray,
     deck,
     splitOn(),
@@ -554,6 +555,10 @@ function draw(changed = false) {
   }
   if (humanFits()) {
     humanDraw();
+    return;
+  }
+  if (humanComing()) {
+    renderer.clear();
     return;
   }
   micro = microSong();

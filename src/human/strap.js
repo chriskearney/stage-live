@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { smooth } from "./timeline.js";
 const V = THREE.Vector3,
-  { min, max, abs, hypot, round } = Math,
+  { min, max, abs, round } = Math,
   WIDE = 0.05,
   THICK = 0.0026,
   GAP = 0.0024, // between the middle of the leather and the shirt (m)
@@ -225,14 +225,14 @@ function lay(tris, ends, line) {
     e2 = new V(),
     o = new V(),
     // the triangles near each point, with their normals
-    near = line.map((p) => {
-      const list = [];
+    near = line.map(({ x, y, z }) => {
+      const list = [],
+        close = (T, i) =>
+          (T[i] - x) ** 2 + (T[i + 1] - y) ** 2 + (T[i + 2] - z) ** 2 <
+          0.062 ** 2;
       for (const T of tris)
         for (let i = 0; i < T.length; i += 9)
-          if (
-            hypot(T[i] - p.x, T[i + 1] - p.y, T[i + 2] - p.z) < 0.062 ||
-            hypot(T[i + 3] - p.x, T[i + 4] - p.y, T[i + 5] - p.z) < 0.062
-          ) {
+          if (close(T, i) || close(T, i + 3)) {
             const a = new V().fromArray(T, i);
             e1.fromArray(T, i + 3).sub(a);
             e2.fromArray(T, i + 6).sub(a);

@@ -137,7 +137,19 @@ function display(e) {
       ? pitch(e[2])
       : ["Sub", "Low", "Body", "Mid", "High", "Air"][e[2]] + " " + e[4];
 }
-let ui = "";
+let ui = "",
+  curtain = $("curtain"),
+  seen = 0; // pictures in a row that show what they should
+const startedAt = performance.now();
+// It goes up once the first picture is complete, or after a few seconds.
+function raiseCurtain() {
+  seen = humanComing() ? 0 : seen + 1;
+  if (seen < 3 && performance.now() - startedAt < 5000) return;
+  const old = curtain;
+  curtain = null;
+  old.classList.add("up");
+  setTimeout(() => old.remove(), 400);
+}
 function render() {
   tapFrame();
   jamFrame();
@@ -239,6 +251,7 @@ function render() {
     drawGuide();
   }
   deckAnimation();
+  if (curtain) raiseCurtain();
   requestAnimationFrame(render);
 }
 // What the Player view writes over the picture

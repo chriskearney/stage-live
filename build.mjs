@@ -71,10 +71,12 @@ const humanFiles = Object.fromEntries(
   ]),
 );
 const boot = `(async()=>{
- const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
- const unpack=s=>new Response(new Blob([bytes(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ const bytes=s=>Uint8Array.fromBase64?.(s)??Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+ const open=s=>new Response(new Blob([bytes(s)]).stream().pipeThrough(new DecompressionStream('gzip')))
+ const unpack=s=>open(s).text()
  const humanFiles=${JSON.stringify(humanFiles)}
- window.humanFile=async n=>new Uint8Array(await new Response(new Blob([bytes(humanFiles[n])]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+ for(const n in humanFiles)humanFiles[n]=open(humanFiles[n]).arrayBuffer().then(b=>new Uint8Array(b))
+ window.humanFile=n=>humanFiles[n]
  ${art ? "window.headstockArt=" + JSON.stringify(text(art)).replaceAll("<", "\\x3c") : ""}
  try{
  window.decodeImporter=()=>unpack('${zip(worker)}')
@@ -84,7 +86,7 @@ const boot = `(async()=>{
  window.instrumentData=audio.getChannelData(0);window.songsData=JSON.parse(score)
  const tag=document.createElement('script');tag.textContent=code;document.body.appendChild(tag)
  if(document.querySelector('main').inert)throw Error('Player failed to initialize.')
- }catch(error){document.querySelector('#name').textContent='Open in a current browser with WebGL 2 and audio enabled.';console.error(error)}
+ }catch(error){document.querySelector('#curtain')?.remove();document.querySelector('#name').textContent='Open in a current browser with WebGL 2 and audio enabled.';console.error(error)}
 })()`;
 const notices = [
   "LICENSE",
