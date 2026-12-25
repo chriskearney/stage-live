@@ -4,7 +4,7 @@ Stage Live is a browser-based Guitar Pro player. Users can run the single HTML f
 
 ## Set up a player
 
-1. Use an existing checkout or clone https://github.com/Cube3868/stage-live into a new folder. Preserve local changes. Check Node.js (22 or 24) and npm.
+1. Use an existing checkout or clone https://github.com/chriskearney/stage-live into a new folder. Preserve local changes. Check Node.js (22 or 24) and npm.
 2. From the repository root, run `npm ci`, `npm test` and `npm run build`.
 3. Open `dist/Stage-Live.html` in a browser if requested. It includes Glass Circuit, Low Orbit, Copper Rain and Fault Lines. Play is user initiated.
 4. If the user wants more songs, use the Guitar Pro files or folder they select. When no path was provided, ask for one. No credentials or hosting are needed.
@@ -35,5 +35,5 @@ Stage Live is a browser-based Guitar Pro player. Users can run the single HTML f
 - `src/takes.js` records and keeps takes in IndexedDB. `src/pitch.mjs` hears pitch, `src/grade.mjs` compares it with the notes and words the advice, and `src/phrases.mjs` cuts a part into named phrases. The `.mjs` files in `src` have no browser code, so test them in Node.
 - Browser scripts share a scope. Keep `src/order.json` synchronized when adding scripts. Edit source and rebuild. Avoid network dependencies in the generated player.
 - After changes run `npm test`, `npm run build`, then `npm run test:browser`, `test:human`, `test:audio`, `test:takes`, `test:live` and `test:small` with Chrome installed (`BROWSER_CHANNEL=msedge` uses Edge). They work offline. The takes test feeds made-up recordings in as the microphone, and in the live test a made-up guitarist plays into the page. The small test goes through every view on the screens of a phone and a foldable, `BROWSER=webkit` does so in Safari's engine. For extra import checks run `node tests/browser.mjs "file.gp5"` with a permitted test file.
-- `npm run site` puts the page, a manifest, icons and a service worker into `dist/site`, for the Home Screen of a phone. `npm run test:site` checks that it installs, updates and works offline, with a server that only this computer can reach.
+- `npm run site` puts the page, a manifest, icons and a service worker into `dist/site`, for the Home Screen of a phone. `npm run test:site` checks that it installs, updates and works offline, with a server that only this computer can reach. `.github/workflows/publish.yml` publishes it on GitHub Pages after every push to `main`.
 - Preserve MIT and third-party notices. Ship only `dist/Stage-Live.html` from a normal build as a public release.

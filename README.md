@@ -2,13 +2,15 @@
 
 Open a Guitar Pro file or paste a text tab and learn it phrase by phrase. See where every finger sits, how far a bend is pushed and which way the pick moves. Plug your guitar in, and the tab waits until you have played the right note, follows you through the song or coaches you up to speed.
 
-**[Download Stage-Live.html](https://github.com/Cube3868/stage-live/releases/latest/download/Stage-Live.html)** · [Agent guide](AGENTS.md) · [47-song web player](https://cubesverse.com/stage/)
+**[Open the app](https://chriskearney.github.io/stage-live/)** · [Agent guide](AGENTS.md) · [Original project](https://github.com/Cube3868/stage-live) · [47-song web player](https://cubesverse.com/stage/)
+
+This is a fork of [Cube3868/stage-live](https://github.com/Cube3868/stage-live). It adds the realistic player, the five views, the tuner, practice with your own guitar and the layouts for phones and foldables.
 
 ![The Player view: a 3D guitarist beside a close-up of a string bend, with the neck map and the tab](docs/player.png)
 
 ## Play a song
 
-1. Download **Stage-Live.html** above. Open the saved file in a modern browser with WebGL 2. The tests run in Chrome or Edge, and those for small screens in WebKit too. No server, account or installation is needed.
+1. Open **[the app](https://chriskearney.github.io/stage-live/)** in a modern browser with WebGL 2. There is nothing to install and no account, and after the first visit it works offline. The tests run in Chrome or Edge, and those for small screens in WebKit too. To have it all in one file, [build it from source](#build-from-source).
 2. Press the orange play key. The note button at the top opens your songs: **Open tabs** there, or drop Guitar Pro files anywhere on the page, one or a whole collection at a time. They stay in that browser until you press **Remove**.
 3. Choose an instrument in the menu beside the title. **Solo** isolates it. **Mixer** adjusts every part.
 4. Pick a phrase in the orange window, press **Loop** and turn the **Speed** knob down.
@@ -66,14 +68,14 @@ A foldable such as the iPhone Duo can stand half folded on a table, or open like
 
 ![Stage Live on an iPhone Duo: closed, half folded on a table, and open](docs/phone.png)
 
-`npm run site` builds the page as a web site in `dist/site`. Put it on any https address, open that in Safari and choose **Share**, then **Add to Home Screen**: it opens on the whole screen, works without a network and may use the microphone, which a file cannot in Safari.
+Open [the app](https://chriskearney.github.io/stage-live/) in Safari and choose **Share**, then **Add to Home Screen**: it opens on the whole screen, works without a network and may use the microphone, which a file cannot in Safari. `npm run site` builds the same site in `dist/site` for any other https address. A push to `main` tests it and publishes it on GitHub Pages.
 
 ## Give it to your agent
 
 Copy this prompt into a coding agent with access to your computer. You can also open **Use with AI** in the player to copy it.
 
 ```text
-Set up Stage Live from https://github.com/Cube3868/stage-live. Read AGENTS.md, run the tests, and open the offline player with all four starter songs. Ask me which Guitar Pro files to add. Keep my files and personalized build local.
+Set up Stage Live from https://github.com/chriskearney/stage-live. Read AGENTS.md, run the tests, and open the offline player with all four starter songs. Ask me which Guitar Pro files to add. Keep my files and personalized build local.
 ```
 
 ## Four songs to start with
