@@ -26,6 +26,7 @@ const opts = {
 };
 // The renderer, transport and controls share a lexical scope. Keep the order explicit.
 const imports = `import * as T from 'three';
+import {fretThumbBones,fretBones,pickBones,pickThumbBones,wristShift,solveDigit} from './src/kinematics.mjs';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {HumanStage} from './src/human/stage.js';

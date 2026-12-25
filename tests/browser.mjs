@@ -55,7 +55,7 @@ try {
   await click("agent");
   assert.match(
     await page.inputValue("#prompt"),
-    /github.com\/Cube3868\/stage-live/,
+    /github.com\/[\w-]+\/stage-live/,
   );
   await page.locator("#handoff form button").click();
   // Each view shows its own things, for every part of the band
@@ -156,6 +156,30 @@ try {
       await drawn();
       assert(await page.locator("#note").innerText());
     }
+    await page.evaluate((i) => {
+      for (const tr of songsData[i].tracks) {
+        if (tr[1] === 2) {
+          for (const path of tr[3].strokes) {
+            if (path.some((e, j) => j && e[0] <= path[j - 1][0]))
+              throw Error("Simultaneous hits on one stick");
+          }
+        }
+        if (tr[1] > 1) continue;
+        const actions = new Set(tr.picks.map(([, f]) => f));
+        for (const [, f] of tr.frames) {
+          if (
+            actions.has(f) !== !!(f.strokes.length || f.hit[5]?.a === "tapping")
+          )
+            throw Error("Pick path disagrees with articulation");
+        }
+        for (const path of tr.digits) {
+          for (const [j, [time, g]] of path.entries()) {
+            if (!(g.until > time && g.until <= (path[j + 1]?.[0] ?? Infinity)))
+              throw Error("Overlapping finger contacts");
+          }
+        }
+      }
+    }, i);
     await click("play");
     await page.waitForTimeout(140);
     await click("play");
@@ -166,6 +190,39 @@ try {
   await snap("start");
   await click("closeup");
   await snap("frets");
+  // An out-of-order seek should reproduce the same hand and camera pose.
+  const stage = page.locator("#stage canvas[data-engine]");
+  // The camera glides to its place, so wait until the picture is at rest.
+  const capture = async () => {
+    // Exclude the text overlays, which can differ in font antialiasing.
+    const { x, y, width, height } = await stage.boundingBox(),
+      clip = {
+        x: x + width * 0.3,
+        y: y + height * 0.12,
+        width: width * 0.4,
+        height: height * 0.7,
+      };
+    let last = null;
+    for (let i = 0; i < 60; i++) {
+      await drawn();
+      const now = await page.screenshot({ clip });
+      if (last?.equals(now)) return now;
+      last = now;
+    }
+    throw Error("The picture never comes to rest");
+  };
+  for (const view of ["closeup", "pick"]) {
+    await click(view);
+    const before = await capture();
+    await jump(1510);
+    assert(!before.equals(await capture()));
+    await jump(684);
+    assert(
+      before.equals(await capture()),
+      "Pose changed after seeking in " + view,
+    );
+  }
+  await click("closeup");
   await click("solo");
   await click("play");
   await page.waitForTimeout(460);

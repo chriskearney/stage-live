@@ -471,11 +471,36 @@ function planTrack(tr) {
     if (frame.grip) frame.grip.slots = choice.slots;
     choice = choice.parent;
   }
-  let picked = null;
-  for (let [, frame] of frames) {
-    if (frame.strokes.length) picked = frame;
-    else frame.lastPicked = picked;
-  }
+  // Compile independent paths. A hammer-on doesn't restart a pick stroke,
+  // and a note on another string doesn't reset a resting finger's travel.
+  tr.picks = frames.filter(
+    ([, f]) => f.strokes.length || f.hit[5]?.a === "tapping",
+  );
+  tr.grips = frames.filter(([, f]) => f.slots.some(Boolean));
+  tr.digits = [0, 1, 2, 3].map((i) => {
+    let path = [];
+    for (let j = 0; j < frames.length; j++) {
+      const [time, frame] = frames[j],
+        g = frame.slots[i];
+      if (!g) continue;
+      const old = path.at(-1)?.[1];
+      const end = Math.min(
+        frames[j + 1]?.[0] ?? Infinity,
+        Math.max(...g.a.map((e) => e[0] + ringFor(e))),
+      );
+      if (
+        old &&
+        old.a.length === g.a.length &&
+        old.a.every((e, n) => e === g.a[n])
+      ) {
+        old.until = end;
+      } else {
+        g.until = end;
+        path.push([time, g]);
+      }
+    }
+    return path;
+  });
   tr.frames = frames;
 }
 const covers = (o, e) => o[2] === e[2] && o[3] === e[3];
