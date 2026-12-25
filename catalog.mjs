@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, basename } from "node:path";
 import { readScore } from "./src/score.mjs";
+import { readTab } from "./src/texttab.mjs";
+
+const readable = /\.(gp[345x]?|tab|txt)$/i;
 
 export const examples = [
   "Glass Circuit",
@@ -17,11 +20,11 @@ export function collect(inputs) {
       for (const item of readdirSync(input, { withFileTypes: true }).sort(
         (a, b) => a.name.localeCompare(b.name),
       )) {
-        if (item.isFile() && /\.gp[345x]?$/i.test(item.name))
+        if (item.isFile() && readable.test(item.name))
           paths.push(join(input, item.name));
       }
-    } else if (/\.gp[345x]?$/i.test(input)) paths.push(input);
-    else throw Error("Expected a Guitar Pro file or folder.");
+    } else if (readable.test(input)) paths.push(input);
+    else throw Error("Expected a Guitar Pro file, text tab or folder.");
   }
   if (!paths.length)
     throw Error("No Guitar Pro files found. Subfolders are not scanned.");
@@ -37,9 +40,11 @@ export function catalog(paths) {
     const id = createHash("sha256").update(data).digest("hex");
     if (songs.has(id)) continue;
     try {
-      const score = readScore(data, basename(path));
+      const score = /\.(tab|txt)$/i.test(path)
+        ? readTab(data.toString("utf8"), basename(path))
+        : readScore(data, basename(path));
       score.id = id;
-      score.format = examples.includes(path) ? "Original demo" : "Guitar Pro";
+      score.format = examples.includes(path) ? "Original demo" : score.format;
       songs.set(id, score);
     } catch (e) {
       throw Error("Cannot read " + basename(path) + ": " + e.message);

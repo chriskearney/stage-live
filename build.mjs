@@ -1,7 +1,15 @@
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { catalog, collect, examples } from "./catalog.mjs";
 
 const text = (p) => readFileSync(p, "utf8").replace(/^\uFEFF/, "");
@@ -20,6 +28,13 @@ const opts = {
 const imports = `import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {HumanStage} from './src/human/stage.js';
+import {findPhrases,splitGroups,nameGroup,attacks,worth,tuningName,bendTop,bendWord} from './src/phrases.mjs';
+import {Tuner,advice,changes,changeWords,inFlats,letter,noteName,spell,tunings,usual} from './src/tuning.mjs';
+import {Listener,trackPitch,halve,pluck,exact} from './src/pitch.mjs';
+import {grade,demoVoices} from './src/grade.mjs';
+import {Ear,Follower,written} from './src/follow.mjs';
+import {CLEAN,dayOf,daysInRow,level,newBook,nextUp,passed,phraseKey,played} from './src/progress.mjs';
 const bank=${text("assets/bank.json")};`;
 const source = JSON.parse(text("src/order.json"))
   .map((n) => text("src/" + n + ".js"))
@@ -39,9 +54,25 @@ if (args.length && !custom)
 const demo = catalog([...examples, ...(custom ? collect(args.slice(1)) : [])]);
 const output = custom ? "dist/My-Stage.html" : "dist/Stage-Live.html";
 console.log("Library:", demo.map((s) => s.name).join(", "));
+// A picture for the headstock, 210 by 124 mm, can lie next to the tabs.
+const art = args
+  .slice(1)
+  .map((p) => join(statSync(p).isDirectory() ? p : dirname(p), "headstock.svg"))
+  .find(existsSync);
+if (art) console.log("Headstock:", art);
+// The player model and its textures, unpacked when the 3D view starts.
+const humanFiles = Object.fromEntries(
+  readdirSync("assets/human").map((n) => [
+    n,
+    base64(gzipSync(readFileSync("assets/human/" + n), { level: 9 })),
+  ]),
+);
 const boot = `(async()=>{
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
  const unpack=s=>new Response(new Blob([bytes(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ const humanFiles=${JSON.stringify(humanFiles)}
+ window.humanFile=async n=>new Uint8Array(await new Response(new Blob([bytes(humanFiles[n])]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+ ${art ? "window.headstockArt=" + JSON.stringify(text(art)).replaceAll("<", "\\x3c") : ""}
  try{
  window.decodeImporter=()=>unpack('${zip(worker)}')
  const ctx=new OfflineAudioContext(1,32000,32000)
@@ -58,10 +89,47 @@ const notices = [
   "node_modules/three/LICENSE",
   "node_modules/@coderline/alphatab/LICENSE",
   "node_modules/@coderline/alphatab/LICENSE.header",
+  "node_modules/@fontsource/barlow-condensed/LICENSE",
 ]
   .map(text)
   .join("\n\n");
+// The lettering travels inside the page, so it looks the same offline.
+const fonts = [
+  ["600", "normal"],
+  ["700", "normal"],
+  ["700", "italic"],
+  ["800", "italic"],
+]
+  .map(
+    ([weight, style]) =>
+      `@font-face{font-family:"Barlow Condensed";font-weight:${weight};font-style:${style};src:url(data:font/woff2;base64,${base64(
+        readFileSync(
+          `node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-${weight}-${style}.woff2`,
+        ),
+      )}) format("woff2")}`,
+  )
+  .join("\n");
+// Barlow Condensed has neither ♭ nor ♯, so these two are ours.
+const signs = `@font-face{font-family:"Stage Signs";font-weight:600 800;src:url(data:font/woff2;base64,${base64(readFileSync("assets/signs.woff2"))}) format("woff2")}`;
+const css = (
+  await transform(
+    ["style", "small", "clean"]
+      .map((n) => text("src/" + n + ".css"))
+      .join("\n"),
+    {
+      ...{ loader: "css", minify: true },
+      target: ["chrome110", "firefox115", "safari16"],
+    },
+  )
+).code;
 const html = text("src/index.html")
+  .replace(
+    "/*ICON*/",
+    () =>
+      "data:image/svg+xml;base64," +
+      base64(Buffer.from(text("assets/icon/icon.svg").replace(/\n */g, " "))),
+  )
+  .replace("/*STYLE*/", () => fonts + signs + css)
   .replace("/*BUNDLE*/", () => boot)
   .replace(
     "</body>",

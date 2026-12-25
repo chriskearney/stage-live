@@ -1,7 +1,11 @@
 import { readScore } from "./score.mjs";
+import { readTab } from "./texttab.mjs";
 self.onmessage = ({ data: { bytes, name } }) => {
   try {
-    self.postMessage({ score: readScore(bytes, name) });
+    const score = /\.(txt|tab)$/i.test(name)
+      ? readTab(new TextDecoder().decode(bytes), name)
+      : readScore(bytes, name);
+    self.postMessage({ score });
   } catch (e) {
     self.postMessage({
       error:

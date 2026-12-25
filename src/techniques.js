@@ -232,7 +232,7 @@ function visit(next = false) {
   followAuto = false;
   muted[j] = false;
   focus(j);
-  view = code === "W" || code === "SL" || code === "PO" ? 2 : 1;
+  angle = code === "W" || code === "SL" || code === "PO" ? 2 : 1;
   reset();
   seek(t, true);
 }

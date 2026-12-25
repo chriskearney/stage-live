@@ -5,6 +5,48 @@ const cleanText = (text) =>
     .replace(/[\x00-\x1f]/g, " ")
     .trim()
     .slice(0, 80);
+// "Player | Gear | Role" hides the role in a menu. Put it first.
+const partName = (text) => {
+  const bits = String(text || "")
+    .split(" | ")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (bits.length < 2) return cleanText(text);
+  const role = bits.at(-1);
+  return cleanText(role.length > 20 ? role : role + " · " + bits[0]);
+};
+// Some charts put one chord note far out of reach although a free string has the
+// same pitch under the hand. Move it there, as a player would.
+function withinReach(events, tune) {
+  let moved = 0;
+  for (let i = 0, j; i < events.length; i = j) {
+    for (j = i + 1; j < events.length && events[j][0] === events[i][0];) j++;
+    const chord = events.slice(i, j),
+      held = chord.filter((e) => e[3] > 0).sort((a, b) => a[3] - b[3]);
+    if (held.length < 2 || held.at(-1)[3] - held[0][3] <= 6) continue;
+    const mid = held[held.length >> 1][3],
+      far = held.reduce((a, b) =>
+        Math.abs(b[3] - mid) > Math.abs(a[3] - mid) ? b : a,
+      ),
+      rest = held.filter((e) => e !== far).map((e) => e[3]);
+    const low = Math.min(...rest),
+      high = Math.max(...rest);
+    if (high - low > 6 || far[5]?.b) continue;
+    const pitch = tune[far[2]] + far[3];
+    const spot = tune
+      .map((open, s) => [s, pitch - open])
+      .filter(
+        ([s, f]) =>
+          f > 0 &&
+          Math.max(high, f) - Math.min(low, f) <= 4 &&
+          !chord.some((e) => e[2] === s),
+      )[0];
+    if (!spot) continue;
+    [far[2], far[3]] = spot;
+    moved++;
+  }
+  return moved;
+}
 const curve = (points) =>
   points.map((p) => [Math.round((p.offset * 1000) / 60), p.value]).flat();
 
@@ -62,11 +104,12 @@ function timeline(score, settings) {
 
 function voice(track, staff) {
   const gm = track.playbackInfo.program;
-  const name = cleanText(track.name);
+  const name = partName(track.name);
   if (staff.isPercussion) return [name || "Drums", 2, []];
-  const tuning = Array.from(staff.tuning || [])
-    .reverse()
-    .map((m) => m + (staff.capo || 0));
+  const capo = staff.capo || 0,
+    tuning = Array.from(staff.tuning || [])
+      .reverse()
+      .map((m) => m + capo);
   const hint = (s) =>
     !name
       ? s
@@ -202,8 +245,10 @@ export function readScore(bytes, filename = "Untitled") {
           }
       }
       if (!events.length) continue;
-      events.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+      const order = (a, b) => a[0] - b[0] || a[2] - b[2];
+      events.sort(order);
       if (kind < 2) {
+        if (withinReach(events, tune)) events.sort(order);
         const next = new Map();
         for (let j = events.length - 1; j >= 0; j--) {
           const e = events[j],
@@ -213,7 +258,8 @@ export function readScore(bytes, filename = "Untitled") {
           next.set(e[2], e[0]);
         }
       }
-      tracks.push([name, kind, tune, events]);
+      const capo = kind < 2 && staff.capo;
+      tracks.push([name, kind, tune, events, ...(capo ? [capo] : [])]);
     }
   if (!tracks.length) throw Error("No supported notes in this score.");
   if (tracks.length > 32) throw Error("Choose a score with at most 32 parts.");

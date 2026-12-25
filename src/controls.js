@@ -1,34 +1,30 @@
-let group;
-function addEntry(d, i) {
-  if (!i || tracksBySong[i - 1].artist !== d.artist) {
-    let title = d.artist.toUpperCase();
-    let h = document.createElement("b");
-    h.textContent = title;
-    $("list").append(h);
-    group = document.createElement("optgroup");
-    group.label = title;
-    $("songs").append(group);
-  }
-  let b = document.createElement("button");
-  b.innerHTML =
-    "<small>" +
-    String(group.children.length + 1).padStart(2, "0") +
-    "</small><span></span><small>" +
-    fmt(d.dur) +
-    "</small>";
-  b.querySelector("span").textContent = d.name;
-  b.onclick = () => load(i);
-  $("list").append(b);
-  group.append(new Option(d.artist + " · " + d.name, i));
-}
-tracksBySong.forEach(addEntry);
+// The songs that come with the player, then yours by artist and name
+[...tracksBySong.entries()]
+  .sort(([i, a], [j, b]) => {
+    const [mine, theirs] = [a, b].map(
+      (d) => d.artist !== tracksBySong[0].artist,
+    );
+    return (
+      mine - theirs ||
+      (mine
+        ? a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name)
+        : i - j)
+    );
+  })
+  .forEach(([i, d]) => addEntry(d, i));
 $("songs").onchange = (e) => load(+e.target.value);
 $("follow").onchange = (e) => {
   followAuto = +e.target.value < 0;
+  loopRange = null;
+  repeat = false;
   focus(followAuto ? choose() : +e.target.value);
+  if (!followAuto) keep(partKey(), fi);
+  takesFor();
+  if (deck === "training") enterTraining();
+  seek(pos);
 };
 $("play").disabled = false;
-$("play").textContent = "▶ Play";
+showPlay("play");
 $("play").onclick = toggle;
 $("restart").onclick = () => seek(0);
 $("prev").onclick = () => step(-1);
@@ -36,6 +32,8 @@ $("next").onclick = () => step(1);
 $("drive").oninput = drive;
 $("loop").onclick = () => {
   repeat = !repeat;
+  // A phrase that Loop picked by itself is let go again.
+  if (!repeat && loopRange?.auto) loopRange = null;
   seek(pos);
 };
 $("solo").onclick = () => {
@@ -50,19 +48,18 @@ $("hands").onclick = () => {
   $("hands").classList.toggle("on");
   dirty = true;
 };
-$("speed").onchange = (e) => {
-  speed = +e.target.value;
-  seek(pos);
-};
+$("speed").oninput = (e) => setSpeed(+e.target.value);
 $("seek").oninput = (e) => seek(+e.target.value);
 $("jump").onchange = (e) => seek(+e.target.value);
 $("reset").onclick = reset;
-const buttons = [$("wide"), $("closeup"), $("pick")];
+const buttons = [$("wide"), $("closeup"), $("pick"), $("behind"), $("eyes")];
 buttons.forEach(
   (b, i) =>
     (b.onclick = () => {
       setBand(false);
-      view = i;
+      split = false;
+      keep("split", "off");
+      angle = i;
       reset();
     }),
 );
@@ -101,12 +98,23 @@ local.onended = pause;
 $("offset").onchange = () => seek(pos);
 for (let i = 0; i < 8; i++) {
   let b = document.createElement("button");
-  b.onclick = () => seek(song.bars[+b.dataset.index][0], true);
+  b.title = "Shift-click to loop from here to another bar";
+  b.onclick = (e) => {
+    const i = +b.dataset.index;
+    if (e.shiftKey) {
+      const from = loopRange && repeat ? loopRange[2] : bar;
+      loopBars(Math.min(from, i), Math.max(from, i));
+    } else seek(song.bars[i][0], true);
+  };
   $("bars").append(b);
 }
 document.onkeydown = (e) => {
-  if ($("about").open || ["INPUT", "SELECT"].includes(e.target.tagName)) return;
-  if ($("handoff").open) return;
+  if (
+    document.querySelector("dialog[open]") ||
+    (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) &&
+      !(e.target.type === "range" && e.code === "Space"))
+  )
+    return;
   if (["Space", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
     if (e.code === "Space") toggle();
@@ -129,185 +137,40 @@ function display(e) {
       ? pitch(e[2])
       : ["Sub", "Low", "Body", "Mid", "High", "Air"][e[2]] + " " + e[4];
 }
-let tab = $("tab"),
-  ctx = tab.getContext("2d"),
-  ui = "";
-function tabs() {
-  let [start, a, b, bpm] = song.bars[bar],
-    end = song.bars[bar + 1]?.[0] || song.dur,
-    d = end - start;
-  tab.classList.toggle("dr", k === 2);
-  if (k === 2) allocate(part[3]);
-  let w = tab.clientWidth,
-    h = tab.clientHeight,
-    px = Math.min(devicePixelRatio, 2),
-    c = colors[k],
-    data = part[3],
-    offset = k < 2 ? 35 : 57;
-  if (tab.width !== Math.round(w * px) || tab.height !== Math.round(h * px)) {
-    tab.width = Math.round(w * px);
-    tab.height = Math.round(h * px);
-    ctx.scale(px, px);
-  }
-  ctx.clearRect(0, 0, w, h);
-  const x = (t) => offset + ((t - start) / d) * (w - offset - 15);
-  function rect(col, x, y, l, r) {
-    ctx.fillStyle = col;
-    ctx.fillRect(x, y, l, r);
-  }
-  function text(s, x, y, color, size = 12) {
-    ctx.font = "bold " + size + "px Consolas,monospace";
-    ctx.fillStyle = color;
-    ctx.textAlign = "center";
-    ctx.fillText(s, x, y + 4);
-  }
-  let n = k < 2 ? part[2].length : k === 2 ? 10 : k === 3 ? 7 : 6;
-  let y = (i) => h - 13 - (i * (h - 43)) / (n - 1);
-  for (let i = 0; i < n; i++) {
-    let label =
-      k < 2
-        ? pitch(part[2][i])
-        : k === 2
-          ? [
-              "Kick",
-              "Snare",
-              "Floor",
-              "Tom 3",
-              "Tom 2",
-              "Tom 1",
-              "Hat",
-              "Ride",
-              "Crash",
-              "Aux",
-            ][i]
-          : k === 3
-            ? pitch(24 + i * 12)
-            : ["Sub", "Low", "Body", "Mid", "High", "Air"][i];
-    text(label, offset / 2 - 4, y(i), "#bbbfbd", 11);
-    rect("#393b3d", offset - 8, y(i), w - offset + 4, 1);
-  }
-  for (let i = 0; i < a; i++) {
-    let u = x(start + (i * d) / a);
-    rect("#2e3033", u, 20, 1, h - 23);
-    if (w > 610 || a < 10 || i % 2 === 0)
-      text(
-        i + 1,
-        u,
-        9,
-        Math.floor(((pos - start) / d) * a) === i ? c : "#888c90",
-      );
-  }
-  let from = ix(data, start - 1) + 1,
-    to = ix(data, end - 1);
-  rect(c, x(pos), 20, 1.5, h - 24);
-  for (let i = from; i <= to; i++) {
-    let e = data[i],
-      u = x(e[0]),
-      v = y(
-        k < 2
-          ? e[2]
-          : k === 2
-            ? [0, 1, 6, 6, 8, 7, 5, 4, 3, 9, 2, 8, 8, 8, 7, 7, 0][piece(e[2])]
-            : k === 3
-              ? clamp((e[2] - 24) / 12, 0, 6)
-              : e[2],
-      ),
-      hot = e[0] <= pos && pos - e[0] < Math.max(100, e[1]);
-    if (k < 2) {
-      let tag = tags(e).filter((t) => t !== "Q" && t !== "X" && t !== "PM")[0];
-      if (tag && w > 520) text(tag, u, v - 12, "#ffd082", 9);
-      let width = Math.min(25, (w - offset) / Math.max(8, a * 3));
-      rect(hot ? c : "#16181a", u - width / 2, v - 7, width, 14);
-      text(
-        fret(e[3]),
-        u,
-        v,
-        hot ? "#131416" : e[3] % 1 ? c : "#eee",
-        Math.max(9, Math.min(13, width * 0.61)),
-      );
-    } else if (k === 2) {
-      let g = family[piece(e[2])],
-        accent = clamp(e[4] / 16, 0.12, 1),
-        lit = e[0] <= pos && pos - e[0] < 99;
-      ctx.globalAlpha =
-        (!isolated(e[2]) ? 0.22 : 1) * (lit ? 1 : 0.45 + 0.55 * accent);
-      let size =
-        w < 510
-          ? Math.min((w - offset - 15) / 92, 1.7 + 2.4 * accent)
-          : 3 + 3.6 * accent;
-      rect(lit ? "#fff" : palette[g], u - size, v - size, 2 * size, 2 * size);
-      if (w > 510 && size > 4)
-        text(
-          e.hand == null
-            ? g === 0
-              ? "K"
-              : e[2] === 44
-                ? "H"
-                : "·"
-            : e.hand
-              ? "R"
-              : "L",
-          u,
-          v - 1,
-          "#131416",
-          9,
-        );
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.globalAlpha = hot ? 1 : k === 4 ? 0.16 + e[4] / 19 : 0.64;
-      rect(
-        hot ? "#ffffff" : c,
-        u - 2,
-        v - 3,
-        k === 2 ? 6 : Math.max(3, x(Math.min(e[0] + e[1], end)) - u - 1),
-        7,
-      );
-      ctx.globalAlpha = 1;
-    }
-  }
-  if (to < from) text("Rest", w / 2, h / 2, "#d5d6d2");
-}
-tab.onclick = (e) => {
-  let st = song.bars[bar][0],
-    end = song.bars[bar + 1]?.[0] || song.dur,
-    x = k < 2 ? 35 : 57,
-    t = st + ((end - st) * (e.offsetX - x)) / (tab.clientWidth - x - 15);
-  let event = part[3]
-    .filter((e) => e[0] >= st && e[0] < end)
-    .sort((a, b) => Math.abs(a[0] - t) - Math.abs(b[0] - t))[0];
-  seek(event ? event[0] : clamp(t, st, end - 1), $("notePanel").hidden);
-  if (!$("notePanel").hidden && event && noteRefs.length) {
-    let h = tab.clientHeight,
-      string = clamp(
-        Math.round(((h - 13 - e.offsetY) * (part[2].length - 1)) / (h - 43)),
-        0,
-        part[2].length - 1,
-      );
-    let i = noteRefs.findIndex((r) => r.e[2] === string);
-    if (i >= 0) {
-      $("chosenNote").value = i;
-      noteRef = noteRefs[i];
-      updateNote();
-    }
-    audition();
-  }
-};
+let ui = "";
 function render() {
   tapFrame();
   jamFrame();
   tick();
+  liveFrame();
   if (followAuto && !solo && mode !== 1) {
     let j = choose();
     if (j !== fi) focus(j);
   }
   bar = Math.max(0, ix(song.bars, pos));
-  let key = [pos, bar, si, fi, view, mode, tab.clientWidth, playing].join();
+  if (!humanFits() && angle > 2) angle = 0;
+  view = angleNow();
+  if (playing) {
+    const beat = counted.filter((t) => t <= ac.currentTime).length;
+    if (counted.length && ac.currentTime < started)
+      showPlay("count", beat || 1);
+    else showPlay("pause");
+  }
+  let key = [pos, bar, si, fi, view, mode, sheet.clientWidth, playing].join();
   updateMixer();
   if (dirty || key !== ui) {
     ui = key;
+    dirty = false;
     $("feel").hidden = mode === 2;
     $("fingerGuide").hidden = k > 1;
+    $("liveMode").hidden = k > 1 && live.mode === "off";
     $("noteEdit").hidden = mode === 2 || k > 1;
+    humanButtons();
+    $("by").textContent = song.artist;
+    tuneChip();
+    practiceFrame();
+    deckFrame();
+    neckFrame();
     if ((playing || mode === 2 || k > 1) && !$("notePanel").hidden)
       notePanelState(false);
     $("techrow").hidden = k === 2 || !channels.some((tr) => tr[1] < 2);
@@ -319,78 +182,27 @@ function render() {
     }
     let [start, a, b, bpm] = song.bars[bar],
       end = song.bars[bar + 1]?.[0] || song.dur;
-    $("time").textContent = fmt(pos) + " / " + fmt(song.dur);
+    $("time").textContent = loopRange
+      ? ((pos - lo) / 1000).toFixed(2) +
+        " / " +
+        ((hi - lo) / 1000).toFixed(2) +
+        " s"
+      : fmt(pos) + " / " + fmt(song.dur);
     $("seek").value = pos;
+    $("seek").style.setProperty("--p", (100 * pos) / song.dur + "%");
     $("meter").textContent =
-      k === 4 ? "4 SEC" : a + "/" + b + " · " + bpm + " BPM";
+      k === 4 ? "4 seconds" : Math.round(bpm * speed) + " BPM · " + a + "/" + b;
     $("jump").selectedIndex = [...$("jump").options].findLastIndex(
       (o) => +o.value <= pos,
     );
-    let current = jam
-      ? [jam.e]
-      : k < 2
-        ? handGroup(pos)
-            .notes.filter((a) => pos >= a[0] && pos - a[0] < ringFor(a))
-            .sort((a, b) => b[0] - a[0])
-        : active(part);
-    if (k === 2)
-      current = current.filter(
-        (hit, i) => current.findIndex((o) => o[2] === hit[2]) === i,
-      );
-    let badge = $("badge"),
-      e = k < 2 && current.find((q) => tags(q).length);
-    badge.hidden = bandView || (!e && k !== 2);
-    if (e) {
-      let [bend, arm, shift] = motion(e, clamp((pos - e[0]) / e[1], 0, 1)),
-        amount = bend + arm + shift;
-      badge.textContent = tags(e)
-        .slice(0, 3)
-        .map((t) => names[t])
-        .join(" · ");
-      if (e[5]?.partial && !bypass) badge.textContent += "  ×" + e[5].partial;
-      if (e[5]?.b || e[5]?.w || e[5]?.s || e[5]?.v || jam) {
-        let small = document.createElement("small");
-        small.textContent =
-          (amount >= 0 ? "+" : "") + amount.toFixed(2) + " semitones";
-        badge.append(small);
-      }
-    } else if (k === 2) {
-      let data = part[3],
-        n = ix(data, end - 1) - ix(data, start - 1);
-      badge.textContent = "Bar " + (bar + 1) + "  ·  " + n + " hits";
-      let small = document.createElement("small");
-      small.textContent = iso < 0 ? "Full kit" : groups[iso] + " only";
-      badge.append(small);
-      if (stage.clientWidth > 660) {
-        for (let [idx, label] of ["L", "R", "Feet"].entries()) {
-          let el = document.createElement("small");
-          let hit = active(part).find((o) =>
-            idx === 2
-              ? family[piece(o[2])] === 0 || o[2] === 44
-              : o.hand === idx,
-          );
-          el.textContent = label + "  " + (hit ? drumName(hit[2]) : "—");
-          if (hit) el.style.color = palette[family[piece(hit[2])]];
-          badge.append(el);
-        }
-      }
-    }
-    $("note").textContent =
-      part[0] +
-      "  /  " +
-      (current.length
-        ? current.slice(0, 3).map(display).join(" · ")
-        : pos < part[3][0][0]
-          ? "Enters " + fmt(part[3][0][0])
-          : "Rest");
-    $("note").style.color = colors[k];
-    $("loop").classList.toggle("on", repeat);
+    if (deck === "player") playerNotes(start, end);
     $("solo").classList.toggle("on", solo || mode === 1);
     $("solo").disabled = mode !== 0;
     $("drive").disabled = mode !== 0 || !channels.some((t) => t[1] === 0);
     buttons.forEach((b, i) =>
       b.classList.toggle("on", !bandView && view === i),
     );
+    if (layout) nameAngle();
     let base = clamp(
       Math.floor(bar / 8) * 8,
       0,
@@ -400,6 +212,7 @@ function render() {
       let j = base + i;
       b.textContent = j + 1;
       b.dataset.index = j;
+      b.hidden = j >= song.bars.length;
       b.classList.toggle("here", bar === j);
       b.style.setProperty(
         "--p",
@@ -416,11 +229,73 @@ function render() {
       b.classList.toggle("active", on);
       b.classList.toggle("focus", fi === i);
     }
-    tabs();
+    drawDisplay();
+    dirty ||= slid < 1;
+    draw(true);
+    drawNeck(true);
+    drawGuide(true);
+  } else if (human?.moving) {
+    draw();
+    drawGuide();
   }
-  draw();
-  dirty = false;
+  deckAnimation();
   requestAnimationFrame(render);
+}
+// What the Player view writes over the picture
+function playerNotes(start, end) {
+  let current = jam
+    ? [jam.e]
+    : k < 2
+      ? ringing().sort((a, b) => b[0] - a[0])
+      : active(part);
+  if (k === 2)
+    current = current.filter(
+      (hit, i) => current.findIndex((o) => o[2] === hit[2]) === i,
+    );
+  let badge = $("badge"),
+    e = k < 2 && current.find((q) => tags(q).length);
+  badge.hidden = bandView || (!e && k !== 2);
+  if (e) {
+    let [bend, arm, shift] = motion(e, clamp((pos - e[0]) / e[1], 0, 1)),
+      amount = bend + arm + shift;
+    badge.textContent = tags(e)
+      .slice(0, 3)
+      .map((t) => names[t])
+      .join(" · ");
+    if (e[5]?.partial && !bypass) badge.textContent += "  ×" + e[5].partial;
+    if (e[5]?.b || e[5]?.w || e[5]?.s || e[5]?.v || jam) {
+      let small = document.createElement("small");
+      small.textContent =
+        (amount >= 0 ? "+" : "") + amount.toFixed(2) + " semitones";
+      badge.append(small);
+    }
+  } else if (k === 2) {
+    let data = part[3],
+      n = ix(data, end - 1) - ix(data, start - 1);
+    badge.textContent = "Bar " + (bar + 1) + "  ·  " + n + " hits";
+    let small = document.createElement("small");
+    small.textContent = iso < 0 ? "Full kit" : groups[iso] + " only";
+    badge.append(small);
+    if (stage.clientWidth > 660) {
+      for (let [idx, label] of ["L", "R", "Feet"].entries()) {
+        let el = document.createElement("small");
+        let hit = active(part).find((o) =>
+          idx === 2 ? family[piece(o[2])] === 0 || o[2] === 44 : o.hand === idx,
+        );
+        el.textContent = label + "  " + (hit ? drumName(hit[2]) : "—");
+        if (hit) el.style.color = palette[family[piece(hit[2])]];
+        badge.append(el);
+      }
+    }
+  }
+  $("note").textContent =
+    part[0] +
+    "  /  " +
+    (current.length
+      ? current.slice(0, 3).map(display).join(" · ")
+      : pos < part[3][0][0]
+        ? "Enters " + fmt(part[3][0][0])
+        : "Rest");
 }
 const editsKey = "stage.live.edits.1";
 let savedNotes = {},
@@ -480,7 +355,10 @@ function pickNote() {
   for (let [i, { e }] of noteRefs.entries())
     sel.add(
       new Option(
-        "String " + (part[2].length - e[2]) + " · " + pitch(part[2][e[2]]),
+        "String " +
+          (part[2].length - e[2]) +
+          " · " +
+          noteName(part[2][e[2]], inFlats(part[2])),
         i,
       ),
     );
@@ -569,19 +447,20 @@ const roll = $("roll"),
   pen = roll.getContext("2d");
 let rollArea = null;
 function setBand(on) {
+  if (on && deck !== "player") setDeck("player");
   bandView = on;
   roll.hidden = !on;
+  stage.classList.toggle("banded", on);
   canvas.style.visibility = on ? "hidden" : "visible";
   $("band").classList.toggle("on", on);
-  $("hands").style.display = on ? "none" : "";
-  $("reset").style.display = on ? "none" : "";
+  $("hands").style.display = $("reset").style.display = on ? "none" : "";
   dirty = true;
 }
 $("band").onclick = () => setBand(!bandView);
 function bandScore() {
   let w = roll.clientWidth,
     h = roll.clientHeight,
-    dpr = Math.min(2, devicePixelRatio);
+    dpr = sharp(w, h);
   if (!w || !h) return;
   if (
     roll.width !== Math.round(w * dpr) ||
@@ -599,7 +478,7 @@ function bandScore() {
   let x = (t) => lead + ((t - start) * limit) / span,
     now = x(pos);
   rollArea = { rh, lead, start, span, limit };
-  pen.fillStyle = "#111315";
+  pen.fillStyle = "#14110f";
   pen.fillRect(0, 0, w, h);
   pen.textBaseline = "middle";
   for (let [i, tr] of channels.entries()) {
@@ -608,14 +487,19 @@ function bandScore() {
       c = colors[type],
       lit = mode === 1 || solo ? i === fi : !muted[i],
       selected = i === fi;
-    pen.fillStyle = selected ? "#292e31" : i % 2 ? "#191b1f" : "#151719";
+    pen.fillStyle = selected ? "#33291f" : i % 2 ? "#1e1a17" : "#191613";
     pen.fillRect(0, y, w, rh - 1);
     pen.fillStyle = lit ? c : "#797b80";
-    pen.font = "bold " + (w < 580 ? 10 : 12) + "px Arial";
-    pen.fillText(name, 9, y + rh / 2 - (rh > 38 ? 7 : 0), lead - 16);
+    pen.fillText(
+      w < 580
+        ? cut(pen, name.split(" · ")[0], lead - 14, face(14))
+        : cut(pen, name, lead - 16, face(16)),
+      9,
+      y + rh / 2 - (rh > 38 ? 7 : 0),
+    );
     if (rh > 38) {
       let recent = active(tr);
-      pen.font = "11px Consolas,monospace";
+      pen.font = face(14, 600);
       pen.fillStyle = lit ? "#ede7da" : "#929599";
       pen.fillText(
         !lit
@@ -709,7 +593,7 @@ function resetTap() {
   tapLast = null;
   tapTime = -1;
   points = attempted = combo = 0;
-  $("tapStat").textContent = "Tap with the attacks • T or the pad";
+  $("tapStat").textContent = "Tap each note with T or the pad";
 }
 function setTap(on) {
   tapMode = on;
@@ -760,7 +644,7 @@ function hitTap() {
       : Math.abs(Math.round(diff)) + " ms " + (diff < 0 ? "early" : "late");
   $("tapStat").textContent =
     result + " · " + points + " pts · " + combo + " in a row";
-  $("tapPad").style.background = ok ? "#76e6ce" : "#ff855b";
+  $("tapPad").style.background = ok ? "#8ff0d6" : "#ff9a78";
   tapTime = performance.now();
 }
 $("tapPad").onpointerdown = (e) => {
@@ -790,23 +674,23 @@ function tapFrame() {
     tapTime = -1;
   }
 }
-const optionsList = [...$("list").querySelectorAll("button")];
 $("filterSongs").oninput = (e) => {
   let q = e.target.value.trim().toLowerCase();
   let n = 0;
   for (let [i, b] of optionsList.entries()) {
-    let d = tracksBySong[i],
-      hit = (
-        d.artist +
-        " " +
-        d.name +
-        " " +
-        (d.album || "") +
-        " " +
-        d.tracks.map((t) => t[0]).join(" ")
-      )
-        .toLowerCase()
-        .includes(q);
+    let d = tracksBySong[i];
+    if (d.gone) continue;
+    let hit = (
+      d.artist +
+      " " +
+      d.name +
+      " " +
+      (d.album || "") +
+      " " +
+      d.tracks.map((t) => t[0]).join(" ")
+    )
+      .toLowerCase()
+      .includes(q);
     b.hidden = !hit;
     if (hit) n++;
   }
@@ -824,7 +708,9 @@ $("filterSongs").oninput = (e) => {
   $("noMatch").hidden = !!n;
 };
 
+split = keep("split") !== "off";
+setSkin(document.documentElement.dataset.skin === "clean");
 load(0);
-seek(0);
+setDeck(keep("deck"));
 render();
 document.querySelector("main").inert = false;

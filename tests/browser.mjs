@@ -1,7 +1,8 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 const chrome = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || "chrome",
   args: ["--enable-unsafe-swiftshader"],
@@ -25,6 +26,19 @@ try {
   assert.equal(await page.innerText("#name"), "Glass Circuit");
   const change = async (id, x) => page.selectOption("#" + id, String(x));
   const click = async (id) => page.click("#" + id);
+  const view = async (name) => page.click("[data-to=" + name + "]");
+  const openSong = async (i) => {
+    await click("songsBtn");
+    await page.locator("#list button").nth(i).click();
+  };
+  // A canvas keeps its old size until the next frame.
+  const drawn = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
   const jump = async (t) =>
     page.locator("#seek").evaluate((el, t) => {
       el.value = t;
@@ -37,14 +51,98 @@ try {
     }
   };
   assert.equal(await page.locator("#songs option").count(), 4);
+  await click("songsBtn");
   await click("agent");
   assert.match(
     await page.inputValue("#prompt"),
     /github.com\/Cube3868\/stage-live/,
   );
   await page.locator("#handoff form button").click();
+  // Each view shows its own things, for every part of the band
+  const views = {
+    ...{ practice: "#tab", training: "#dial", player: "#views" },
+    ...{ studio: "#amp", takes: "#reels" },
+  };
+  for (const name of Object.keys(views)) {
+    await view(name);
+    for (let j = 0; j < 4; j++) {
+      await change("follow", j);
+      await drawn();
+      for (const [other, box] of Object.entries(views))
+        assert.equal(
+          await page.locator(box).isVisible(),
+          // Player has a tab too.
+          other === name || (other === "practice" && name === "player"),
+          box + " in " + name,
+        );
+    }
+    await snap(name);
+  }
+  // Both looks have all of it.
+  const look = () => page.getAttribute("html", "data-skin");
+  assert.equal(await look(), "");
+  await click("skin");
+  assert.equal(await look(), "clean");
+  for (const [name, box] of Object.entries(views)) {
+    await view(name);
+    await drawn();
+    assert(await page.locator(box).isVisible(), box + " in the clean look");
+    // It fills the window and never needs to scroll.
+    const { x, y, width, height } = await page.locator("#unit").boundingBox();
+    assert.deepEqual([x, y, width, height], [0, 0, 1320, 890], name);
+    await snap("clean-" + name);
+  }
+  await page.reload();
+  await page.waitForSelector("main:not([inert])");
+  assert.equal(await look(), "clean");
+  await page.keyboard.press("d");
+  assert.equal(await look(), "");
+  // The same from the keyboard
+  const now = () => page.getAttribute("body", "data-deck");
+  for (const [i, name] of Object.keys(views).entries()) {
+    await page.keyboard.press(String(i + 1));
+    assert.equal(await now(), name);
+  }
+  for (const [key, box] of [
+    ["o", "#library"],
+    ["p", "#phrases"],
+  ]) {
+    await page.keyboard.press("1");
+    await page.keyboard.press(key);
+    await page.locator(box).waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+    await page.locator(box).waitFor({ state: "hidden" });
+  }
+  // The tuner opens for the part on show and follows it to another song.
+  const strings = async () =>
+    (await page.locator("#pegs b").allTextContents()).join(" ");
+  await change("follow", 0);
+  await page.keyboard.press("t");
+  assert.equal(await strings(), "D2 A2 D3 G3 B3 E4");
+  await openSong(1);
+  await change("follow", 0);
+  assert.equal(await page.locator("#pegs button").count(), 7);
+  await change("follow", 1);
+  assert.equal(await strings(), "B0 E1 A1 D2 G2");
+  await drawn();
+  assert.equal(await page.inputValue("#tuneKind"), "bass");
+  await change("tuneKind", "acoustic");
+  assert.equal(await strings(), "E2 A2 D3 G3 B3 E4");
+  await click("phraseBtn");
+  await page.locator("#phraseList button", { hasText: "DADGAD" }).click();
+  assert.equal(await strings(), "D2 A2 D3 G3 A3 D4");
+  await drawn();
+  await page.keyboard.press("t");
+  assert.equal(await now(), "practice");
+  await openSong(0);
+  await page.keyboard.press("l");
+  await page.waitForSelector("#loop.on");
+  await page.keyboard.press("l");
+  await page.waitForSelector("#loop:not(.on)");
+  await view("player");
+  await click("wide");
   for (let i = 0; i < 4; i++) {
-    await page.locator("#list button").nth(i).click();
+    await openSong(i);
     const count = await page.locator("#follow option").count();
     assert.equal(count, 5);
     for (let j = 0; j < count - 1; j++) {
@@ -55,19 +153,15 @@ try {
           [i, j],
         ),
       );
-      await page.evaluate(
-        () =>
-          new Promise((res) =>
-            requestAnimationFrame(() => requestAnimationFrame(res)),
-          ),
-      );
+      await drawn();
       assert(await page.locator("#note").innerText());
     }
     await click("play");
     await page.waitForTimeout(140);
     await click("play");
   }
-  await page.locator("#list button").first().click();
+  await openSong(0);
+  await change("follow", 0);
   await jump(684);
   await snap("start");
   await click("closeup");
@@ -87,6 +181,7 @@ try {
   await click("wide");
   await change("follow", 0);
   await jump(0);
+  await click("toolsBtn");
   await click("noteEdit");
   const orig = await page.innerText("#noteValue");
   await click("pitchUp");
@@ -94,9 +189,18 @@ try {
   await click("noteUndo");
   assert.equal(await page.innerText("#noteValue"), orig);
   await click("noteDone");
+  await click("toolsBtn");
   await page.setViewportSize({ width: 390, height: 844 });
-  await snap("phone");
-  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  for (const name of Object.keys(views)) {
+    await view(name);
+    await drawn();
+    assert.equal(
+      await page.evaluate(() => document.body.scrollWidth),
+      ...[390, name + " fits a phone"],
+    );
+    await snap("phone-" + name);
+  }
+  await view("player");
   await page.setInputFiles("#scoreFile", {
     name: "invalid.gp5",
     mimeType: "application/octet-stream",
@@ -125,11 +229,66 @@ try {
     await page.waitForTimeout(180);
     await click("play");
   }
+  // Several at once: listed by artist, still there after a reload, removable.
+  const songs = () => page.locator("#list button").count();
+  const had = await songs();
+  await page.setInputFiles("#scoreFile", [
+    ...["examples/Low Orbit.gp5", "tests/relay.gp4"].map((path) => ({
+      name: basename(path),
+      mimeType: "x/y",
+      buffer: readFileSync(path),
+    })),
+    ...["Zed", "Abe"].map((artist) => ({
+      name: artist + ".txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(
+        `Artist: ${artist}\nTitle: ${artist} song\n\n` +
+          ["e", "B", "G", "D", "A", "E"]
+            .map(
+              (s) => s + (s === "G" ? "|--5--7--x--7--|" : "|--------x-----|"),
+            )
+            .join("\n"),
+      ),
+    })),
+    { name: "broken.gp5", mimeType: "x/y", buffer: Buffer.from("no") },
+  ]);
+  await page.waitForFunction(() =>
+    /Added 2 songs/.test(document.querySelector("#notice").textContent),
+  );
+  assert.match(
+    await page.innerText("#notice"),
+    /2 songs already here.*Could not read broken\.gp5/,
+  );
+  assert.equal(await songs(), had + 2);
+  await page.reload();
+  await page.waitForSelector("main:not([inert])");
+  await page.waitForFunction(
+    (n) => document.querySelectorAll("#list button").length === n,
+    had + 2,
+  );
+  await click("titlebox");
+  await page.locator("#list button", { hasText: "Zed song" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#name").textContent === "Zed song",
+  );
+  await click("titlebox");
+  await click("forget");
+  await click("forget");
+  await page.waitForFunction(
+    (n) => document.querySelectorAll("#list button").length === n,
+    had + 1,
+  );
+  await page.reload();
+  await page.waitForSelector("main:not([inert])");
+  await page.waitForFunction(
+    (n) => document.querySelectorAll("#list button").length === n,
+    had + 1,
+  );
   if (process.env.TEST_LIBRARY) {
     await page.goto(pathToFileURL(resolve("dist/My-Stage.html")).href);
     await page.waitForSelector("main:not([inert])");
     assert.equal(await page.locator("#songs option").count(), 5);
-    await change("songs", 4);
+    await openSong(4);
     assert.equal(await page.innerText("#name"), "Relay");
     await click("play");
     await page.waitForTimeout(280);

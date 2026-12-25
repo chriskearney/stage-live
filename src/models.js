@@ -2,7 +2,6 @@ const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.1, 600),
   stage = $("stage"),
   renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 stage.append(renderer.domElement);
 const V = (...a) => new T.Vector3(...a),
   baseV = V(0, 0, 0);
@@ -490,35 +489,87 @@ let az = 0,
   zoom = 1,
   panX = 0,
   panY = 0,
-  drag,
   ww,
   hh,
   distance;
 function reset() {
   az = el = panX = panY = 0;
   zoom = 1;
+  Object.assign(aside, { az: 0, el: 0, zoom: 1, panX: 0, panY: 0 });
   dirty = true;
 }
+// In the split view the whole player, on the left, turns by itself.
+const aside = { az: 0, el: 0, zoom: 1, panX: 0, panY: 0 };
 let canvas = renderer.domElement;
+const onAside = (e) =>
+  splitOn() && (stacked() ? e.offsetY : e.offsetX) < splitAt();
+// Turn, move and zoom one of the two pictures.
+function steer(first, { turn = 0, tip = 0, right = 0, up = 0, by = 1 }) {
+  const v = first ? aside : { az, el, zoom, panX, panY };
+  v.az -= turn;
+  v.el = clamp(v.el + tip, -1.2, 1.2);
+  v.panX -= right;
+  v.panY += up;
+  v.zoom = clamp(v.zoom * by, 0.42, 6);
+  if (!first) ({ az, el, zoom, panX, panY } = v);
+  dirty = true;
+}
+// How far a pixel moves the picture
+const grain = () => (humanFits() ? human.grain : (distance * 0.57) / hh);
+// One finger turns the picture, two zoom and move it, two taps put it back.
+const touches = new Map();
+let pinch = null, // which picture is held, and where: its middle and its spread
+  tapped = [0, 0, 0];
+function grasp() {
+  const all = [...touches.values()],
+    mean = (key) => all.reduce((sum, p) => sum + p[key], 0) / all.length;
+  if (!all.length) return (pinch = null);
+  const [x, y] = [mean("x"), mean("y")];
+  return (pinch = {
+    ...{ x, y, first: pinch ? pinch.first : false },
+    spread: all.length > 1 ? Math.hypot(all[0].x - x, all[0].y - y) : 0,
+  });
+}
 canvas.onpointerdown = (e) => {
+  if (deck !== "player") return;
   canvas.setPointerCapture(e.pointerId);
-  drag = [e.clientX, e.clientY];
+  touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  const first = pinch ? pinch.first : onAside(e);
+  grasp().first = first;
+  const [at, x, y] = tapped,
+    near = Math.hypot(e.offsetX - x, e.offsetY - y) < 30;
+  if (touches.size === 1 && e.timeStamp - at < 330 && near) reset();
+  tapped = [e.timeStamp, e.offsetX, e.offsetY];
 };
 canvas.onpointermove = (e) => {
-  if (!drag) return;
-  let dx = e.clientX - drag[0],
-    dy = e.clientY - drag[1];
-  drag = [e.clientX, e.clientY];
-  if (e.shiftKey) {
-    panX -= (dx / ww) * distance * 0.57 * cam.aspect;
-    panY += (dy / hh) * distance * 0.57;
-  } else {
-    az -= dx * 0.008;
-    el = clamp(el + dy * 0.008, -1.2, 1.2);
-  }
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  const was = pinch,
+    { x, y, spread, first } = grasp(),
+    [dx, dy] = [x - was.x, y - was.y];
+  if (touches.size < 2 && !e.shiftKey)
+    return steer(first, { turn: dx * 0.008, tip: dy * 0.008 });
+  // What lies between the fingers stays there.
+  const by = spread && was.spread ? spread / was.spread : 1,
+    [left, top, wide, high] = !splitOn()
+      ? [0, 0, ww, hh]
+      : stacked()
+        ? [0, first ? 0 : splitAt(), ww, first ? splitAt() : hh - splitAt()]
+        : [first ? 0 : splitAt(), 0, first ? splitAt() : ww - splitAt(), hh],
+    away = (1 - 1 / by) * grain();
+  steer(first, {
+    ...{ by, right: dx * grain() - (x - left - wide / 2) * away },
+    up: dy * grain() - (y - top - high / 2) * away,
+  });
 };
-canvas.onlostpointercapture = canvas.onpointerup = () => (drag = null);
+canvas.onpointerup =
+  canvas.onpointercancel =
+  canvas.onlostpointercapture =
+    (e) => {
+      if (touches.delete(e.pointerId)) grasp();
+    };
 canvas.onwheel = (e) => {
+  if (deck !== "player") return;
   e.preventDefault();
-  zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.42, 6);
+  steer(onAside(e), { by: Math.exp(-e.deltaY * 0.001) });
 };

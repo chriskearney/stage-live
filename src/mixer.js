@@ -83,8 +83,7 @@ function updateMixer() {
   ].join("/");
   if (key === mixerState) return;
   mixerState = key;
-  $("quickWrap").hidden =
-    mode === 2 || (followAuto && !solo && mode !== 1) || !$("panel").hidden;
+  $("quickWrap").hidden = mode === 2 || !$("panel").hidden;
   $("quick").setAttribute("aria-label", part[0] + " volume");
   $("quickWrap").title = part[0] + " volume";
   $("quickWrap").style.setProperty("--color", colors[k]);
@@ -108,10 +107,7 @@ $("quick").oninput = () => setLevel(fi, +$("quick").value);
 $("reading").onclick = () => setLevel(fi, 100);
 $("resetLevels").onclick = () => levels.forEach((v, j) => setLevel(j, 100));
 $("mixer").onclick = () => {
-  let panel = $("panel");
-  panel.hidden = !panel.hidden;
-  $("mixer").classList.toggle("on", !panel.hidden);
-  $("mixer").setAttribute("aria-expanded", String(!panel.hidden));
+  drawer("mixer", "panel");
   updateMixer();
 };
 $("doneLevels").onclick = () => $("mixer").click();

@@ -370,7 +370,7 @@ function playStrings(model) {
   return hint;
 }
 let lastFrame = "";
-function draw() {
+function draw(changed = false) {
   if (bandView) {
     $("techHand").hidden = true;
     bandScore();
@@ -388,17 +388,37 @@ function draw() {
     pos,
     stage.clientWidth,
     stage.clientHeight,
+    neckRoom(),
     $("hands").className,
+    humanFits(),
+    xray,
+    deck,
+    splitOn(),
+    ...Object.values(aside),
   ].join();
-  if (!dirty && frame === lastFrame) return;
+  if (!changed && frame === lastFrame) return;
   lastFrame = frame;
+  // A small screen shows the drill without the guitar.
+  if (layout && deck === "training" && !tuning()) return;
   $("techHand").hidden = true;
-  if (ww !== stage.clientWidth || hh !== stage.clientHeight) {
-    ww = stage.clientWidth;
+  const room = stage.clientWidth - neckRoom();
+  if (ww !== room || hh !== stage.clientHeight) {
+    ww = room;
     hh = stage.clientHeight;
+    // As sharp as the screen, unless the picture gets too large to draw fast
+    renderer.setPixelRatio(
+      Math.min(
+        devicePixelRatio,
+        clamp(Math.sqrt(1.6e6 / (ww * hh || 1)), 1.75, 3),
+      ),
+    );
     renderer.setSize(ww, hh);
     cam.aspect = ww / hh;
     cam.updateProjectionMatrix();
+  }
+  if (humanFits()) {
+    humanDraw();
+    return;
   }
   micro = !!song?.micro;
   extended = k < 2 && part[2].length === (k ? 5 : 7);

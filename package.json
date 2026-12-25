@@ -4,10 +4,17 @@
   "description": "Offline 3D Guitar Pro player with animated hands, drums, tabs and a track mixer",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test tests/score.test.mjs tests/catalog.test.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
     "test:browser": "node tests/browser.mjs",
-    "format": "prettier --write src/*.js src/*.mjs *.mjs tests/*.mjs",
+    "test:human": "node tests/human.mjs",
+    "test:audio": "node tests/audio.mjs",
+    "test:takes": "node tests/takes.mjs",
+    "test:live": "node tests/live.mjs",
+    "test:small": "node tests/small.mjs",
+    "test:site": "node tests/site.mjs",
+    "format": "prettier --write src/*.js src/*.mjs src/human/*.js src/*.css src/index.html *.mjs tests/*.mjs",
     "library": "node build.mjs --library",
+    "site": "node build.mjs && node site.mjs",
     "inspect": "node inspect.mjs"
   },
   "keywords": [],
@@ -19,6 +26,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3"

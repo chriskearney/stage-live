@@ -1,0 +1,595 @@
+/* The clean look: the same page without the hardware. Flat, dark and from edge
+   to edge. The key in the header switches it, `skinned` in deck.js tells the
+   drawings. */
+[data-skin="clean"] {
+  color-scheme: dark;
+  background: #100f0e;
+  --ink: #f3eee6;
+  --ink2: #a89f94;
+  --dim: #a89f94;
+  --edge: #ffffff1f;
+  --s1: #1a1816;
+  --s2: #2b2825;
+  --s3: #3b3733;
+  --hair: #ffffff17;
+  --tint: #ff7a1a2e;
+  --key: var(--s2);
+  --key-edge: none;
+  --key-on: var(--tint);
+  --key-on-edge: none;
+  --hot-key: var(--hot);
+  --hot-edge: none;
+  --hot-on: var(--hot);
+  --well: var(--s1);
+  --well-edge: none;
+  --night-key: none;
+  --night-edge: none;
+  --metal: var(--s1);
+  --paper: #ffffff0b;
+
+  body {
+    background: #100f0e;
+  }
+  /* On a desk it fills the window. small.css lays out the small ones. */
+  &:not([data-layout]) {
+    main {
+      perspective: none;
+      padding: 0;
+    }
+    #unit {
+      width: 100%;
+      height: 100dvh;
+      margin: 0;
+      transform: none;
+    }
+    #front {
+      gap: 10px;
+      min-height: 600px;
+      padding: 12px 16px 10px;
+    }
+    #below {
+      padding: 0 16px;
+    }
+    header {
+      min-height: 40px;
+    }
+    #decks button {
+      height: 34px;
+    }
+    #strip {
+      min-height: 44px;
+      padding: 0;
+    }
+    #name {
+      font-size: 25px;
+    }
+    #keys {
+      gap: 10px;
+      padding: 0;
+    }
+    #keys > button {
+      height: 50px;
+      font-size: 20px;
+    }
+    .trio {
+      height: 50px;
+    }
+    .trio output {
+      min-width: 150px;
+      font-size: 23px;
+    }
+    #amp {
+      padding: 14px 16px;
+    }
+    #knobs .knob {
+      width: clamp(56px, 5.4vw, 76px);
+      height: auto;
+    }
+    [data-deck="studio"] #deck {
+      grid-template-areas:
+        "stage stage"
+        "amp amp"
+        "chain chain"
+        "keys keys"
+        "foot foot";
+    }
+    [data-deck="takes"] #deck {
+      grid:
+        "graph graph" minmax(180px, 1.3fr)
+        "reels vus" minmax(110px, 0.7fr)
+        "keys keys" auto
+        "foot foot" auto / minmax(0, 2.2fr) minmax(0, 1fr);
+    }
+  }
+  #unit::before,
+  #lip,
+  #tilt,
+  .screw,
+  .grille,
+  .rule {
+    display: none;
+  }
+  #face {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  #below:has(> section:not([hidden])) {
+    padding-bottom: 16px;
+  }
+
+  /* Keys */
+  :is(button, select, .trio) {
+    border-radius: 9px;
+    text-shadow: none;
+  }
+  button:active,
+  button[aria-pressed="true"],
+  button.on {
+    transform: none;
+  }
+  button:is([aria-pressed="true"], .on):not(
+      :where(.hot, #tops *, .segments *)
+    ) {
+    color: #ffb27a;
+  }
+  @media (hover: hover) {
+    button:hover {
+      filter: brightness(1.14);
+    }
+  }
+  button:disabled {
+    color: #766e65;
+  }
+  :is(button, select, input, a):focus-visible {
+    outline-color: #ffb27a;
+  }
+  :is(.glass, .dark) :is(button, select):not(.hot) {
+    background-color: var(--s2);
+  }
+  :is(.glass, .dark) button.on:not(.hot, :where(.segments *)) {
+    background-color: var(--tint);
+  }
+
+  /* Header */
+  #brand {
+    font-size: 27px;
+    font-style: normal;
+    text-shadow: none;
+  }
+  :is(#decks, .segments, .dark .segments, #deck #liveMode) {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--s1);
+    box-shadow: none;
+  }
+  :is(.glass, .dark, .well, #stage) :is(.segments, #liveMode) {
+    background: #0e0d0c;
+  }
+  #decks button {
+    color: var(--ink2);
+    background: none;
+  }
+  :is(#decks, .segments, #deck #liveMode) button {
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  #decks .on {
+    color: #fff;
+    background: var(--s3);
+  }
+  :is(.segments, .dark .segments, .glass #liveMode) button:not(.on) {
+    color: #cfc6ba;
+    background: none;
+  }
+  :is(.glass, .dark) .segments button.on:not(.hot) {
+    color: #24140a;
+    background: var(--hot-on);
+  }
+  #tops button {
+    color: var(--ink2);
+    background: none;
+  }
+  #tops [aria-pressed="true"] {
+    color: #ffb27a;
+    background: var(--tint);
+    box-shadow: none;
+  }
+
+  /* Song, part and phrase */
+  #strip {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  #name {
+    font-style: normal;
+  }
+  #by {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--ink2);
+  }
+  #solo.on {
+    color: #24140a;
+  }
+  #phraseNav > #phraseBtn {
+    color: var(--ink);
+    background: var(--s2);
+    box-shadow: none;
+  }
+  #phraseNo {
+    color: #ff9a52;
+  }
+  #tuneChip .ico {
+    color: var(--teal);
+  }
+  #tuneChip.off {
+    box-shadow: inset 0 0 0 1.5px var(--hot);
+  }
+  #tuneChip.off .ico {
+    color: var(--hot);
+  }
+  #notice {
+    background: var(--s2);
+    color: var(--ink);
+  }
+  #notice button {
+    background: var(--s3);
+  }
+
+  /* Decks */
+  #deck {
+    gap: 10px;
+  }
+  .glass {
+    border: 0;
+    border-radius: 14px;
+    background: #161412;
+    box-shadow: none;
+  }
+  :is(#stage, #tubes, #reels, #vus, #amp, .well) {
+    border-radius: 14px;
+  }
+  [data-deck="practice"] #stage {
+    background: linear-gradient(#24211e, #1a1816);
+  }
+  [data-deck="player"] #stage {
+    background: radial-gradient(ellipse at 46% 38%, #37332f, #1b1917 72%);
+    box-shadow: none;
+  }
+  [data-deck="player"] #stage button {
+    background: #2b2825e6;
+    box-shadow: none;
+  }
+  [data-deck="player"] #stage button.on {
+    background: var(--hot);
+  }
+  #stage #focus button.now {
+    box-shadow: inset 0 0 0 1.5px var(--teal);
+  }
+  [data-deck="player"] #stage #neck {
+    inset: 0 0 0 auto;
+    border-radius: 0 14px 14px 0;
+    border-color: var(--hair);
+    background: #131110;
+  }
+  [data-deck="player"] #stage :is(#badge, #note, #techHand) {
+    background: #100f0ecc;
+  }
+  #dots {
+    color: var(--ink2);
+    background: #100f0ecc;
+  }
+  .lamp::before {
+    box-shadow: none;
+  }
+  .line::before {
+    box-shadow: none;
+  }
+  #liveSteps i.done {
+    box-shadow: none;
+  }
+
+  /* Transport */
+  #keys > button {
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+  #keys > .small {
+    color: var(--ink2);
+  }
+  #keys > #play {
+    color: #1d1006;
+    background: var(--hot);
+  }
+  .dot {
+    background: #ff4b33;
+    box-shadow: none;
+  }
+  [data-rec] #record .dot {
+    box-shadow: none;
+  }
+  #loop.on {
+    color: #ffb27a;
+    background: var(--tint);
+  }
+  .trio output {
+    border: 0;
+    box-shadow: none;
+  }
+  .trio output::before {
+    content: "Speed";
+    color: var(--ink2);
+    font-weight: 600;
+  }
+  .trio button:active {
+    background: var(--s3);
+  }
+  /* The knob: how far it is turned is lit on the rim. */
+  .knob {
+    width: 52px;
+    height: 52px;
+    margin: 0;
+    background: conic-gradient(
+      from -135deg,
+      var(--hot) calc(135deg + var(--turn)),
+      #3b3733 0 270deg,
+      #0000 0
+    );
+    box-shadow: none;
+  }
+  .knob::before {
+    inset: 5px;
+    background: var(--s2);
+    box-shadow: 0 0 0 3px #100f0e;
+  }
+  .knob i {
+    inset: 5px;
+  }
+  .knob i::after {
+    top: 8%;
+    left: calc(50% - 1.5px);
+    width: 3px;
+    height: 26%;
+    background: var(--ink);
+  }
+  #leds {
+    background: var(--s1);
+    box-shadow: none;
+  }
+  #leds i {
+    background: #332f2b;
+  }
+  #leds i.lit {
+    background: var(--hot);
+    box-shadow: none;
+  }
+  #ab {
+    font: 800 21px/1 var(--cond);
+  }
+  #abSwitch {
+    width: 54px;
+    height: 32px;
+    background: var(--s3);
+    box-shadow: none;
+  }
+  #abSwitch[aria-checked="true"] {
+    background: var(--hot);
+  }
+  #abSwitch i {
+    width: 26px;
+    height: 26px;
+    margin-left: 3px;
+    background: #fff;
+    box-shadow: none;
+  }
+  #abSwitch[aria-checked="true"] i {
+    transform: translateX(22px);
+  }
+  #meter {
+    border-color: var(--hair);
+  }
+  #foot button {
+    color: var(--ink2);
+  }
+  @media (hover: hover) {
+    #foot button:hover {
+      color: #fff;
+    }
+  }
+  #foot button.on {
+    color: #ffb27a;
+    background: none;
+  }
+  #seek::-webkit-slider-runnable-track {
+    background: linear-gradient(
+      90deg,
+      var(--hot) var(--p, 0%),
+      var(--s3) var(--p, 0%)
+    );
+  }
+  #seek::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  /* Tuner */
+  #tunePanel #pegs button {
+    background: var(--s2);
+  }
+  #tunePanel #pegs .todo {
+    box-shadow: inset 0 -2px 0 var(--hot);
+  }
+  #tunePanel #pegs .on {
+    background: #4a2814;
+    box-shadow: inset 0 0 0 1.5px var(--hot);
+  }
+  #tunePanel #pegs .ok {
+    background: #16443a;
+    box-shadow: none;
+  }
+  #tunePanel #pegs .ok.on {
+    box-shadow: inset 0 0 0 1.5px var(--teal);
+  }
+
+  /* Studio: without the valves there is room for the guitar. */
+  [data-deck="studio"] #stage {
+    background: var(--s1);
+  }
+  #tubes {
+    display: none;
+  }
+  :is(#amp, #keys) {
+    box-shadow: none;
+  }
+  #knobs > div {
+    border: 0;
+  }
+  #knobs span {
+    color: var(--ink2);
+    font: 700 17px/1 var(--cond);
+  }
+  #knobs .knob {
+    height: auto;
+  }
+  #standby small {
+    color: var(--ink2);
+    font: 700 15px/1 var(--cond);
+  }
+  #standby i {
+    width: 54px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--s3);
+    box-shadow: none;
+  }
+  #standby[aria-checked="true"] i {
+    background: var(--hot);
+    box-shadow: none;
+  }
+  #standby i::after {
+    top: 3px;
+    left: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  #standby[aria-checked="true"] i::after {
+    transform: translateX(22px);
+  }
+  #deck > #chain {
+    border-radius: 14px;
+    background: var(--s1);
+    box-shadow: none;
+  }
+  #links button.on {
+    color: #ffb27a;
+    background: var(--tint);
+  }
+  #links button:not(.on) {
+    color: var(--ink2);
+    background: var(--s2);
+    box-shadow: none;
+  }
+
+  /* Takes: the take itself instead of the machine that records it */
+  [data-deck="takes"] #stage {
+    display: none;
+  }
+  [data-deck="takes"] #keys {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  #vus {
+    background: var(--s1);
+  }
+  #cards button.on {
+    background: var(--tint);
+  }
+
+  /* Drawers and dialogs */
+  :is(h2, dialog h3) {
+    font-style: normal;
+  }
+  #bars button {
+    background: linear-gradient(90deg, #a5521c var(--p), var(--s2) var(--p));
+  }
+  #bars .inLoop {
+    box-shadow: inset 0 -3px var(--hot);
+  }
+  #mix button {
+    color: var(--ink2);
+  }
+  #mix button.focus {
+    box-shadow: inset 0 -3px var(--hot);
+  }
+  .strip.quiet label {
+    color: #766e65;
+  }
+  .strip button {
+    background: none;
+  }
+  :is(#local input, #filterSongs) {
+    border-color: var(--edge);
+    color: var(--ink);
+    background: #0e0d0c;
+  }
+  dialog {
+    border-radius: 16px;
+    background: #1f1d1a;
+    box-shadow:
+      0 0 0 1px var(--hair),
+      0 30px 80px #000c;
+  }
+  dialog::backdrop {
+    background: #0a0908b3;
+  }
+  .dark h2 {
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .dark :is(#list, #phraseList) button:not(.hot) {
+    background: none;
+    box-shadow: 0 1px 0 var(--hair);
+  }
+  @media (hover: hover) {
+    .dark :is(#list, #phraseList) button:not(.hot):hover {
+      color: #fff;
+      background: var(--s2);
+    }
+  }
+  .dark :is(#list, #phraseList) button.sel:not(.hot) {
+    color: #ffb27a;
+    background: var(--tint);
+  }
+  kbd {
+    background: var(--s3);
+    box-shadow: none;
+  }
+  dialog textarea {
+    border-color: var(--edge);
+  }
+
+  @media (max-height: 800px) {
+    &:not([data-layout]) {
+      #front {
+        gap: 8px;
+        min-height: 520px;
+        padding: 8px 14px 6px;
+      }
+      #keys > button,
+      .trio {
+        height: 44px;
+      }
+    }
+  }
+}

@@ -20,7 +20,8 @@ function roomChannel(j, kind) {
   input.connect(send);
   let colour = filter("lowpass", kind === 2 ? 8200 : 5900);
   send.connect(colour);
-  let tail = gain(kind === 1 ? 0.057 : kind === 2 ? 0.133 : 0.115);
+  const base = kind === 1 ? 0.057 : kind === 2 ? 0.133 : 0.115;
+  let tail = gain(base * roomLevel());
   for (let [sec, pan, level] of [
     [0.011, -0.73, 0.58],
     [0.017, 0.58, 0.49],
@@ -38,7 +39,7 @@ function roomChannel(j, kind) {
     colour.connect(d).connect(p).connect(gain(level)).connect(tail);
   }
   tail.connect(bus);
-  ambience.set(j, { input, tail });
+  ambience.set(j, { input, tail, base });
   return input;
 }
 function speaker(line, lead, deep) {

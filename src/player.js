@@ -46,9 +46,11 @@ let followAuto = true,
   solo = false,
   muted = [],
   view = 0,
+  angle = 0, // the camera chosen in the Player view
   dirty = true,
   ac,
   master,
+  speakers, // the last gain before the sound leaves
   amp,
   pre,
   post,
@@ -73,11 +75,14 @@ const amps = new Map();
 function settings(d, lead) {
   return [1 + d * d * (lead ? 53 : 39), (lead ? 0.48 : 0.42) / (1 + 2.7 * d)];
 }
+const driven = () => (links.drive ? $("drive").value / 100 : 0);
+// Every amp that is switched on, with the one your own guitar goes through
+const allAmps = () => [...amps.values(), ...(ears.amp ? [ears.amp] : [])];
 function drive() {
   if (!ac) return;
-  for (let { boost, out, lead } of amps.values())
+  for (let { boost, out, lead } of allAmps())
     if (boost) {
-      let [a, b] = settings($("drive").value / 100, lead);
+      let [a, b] = settings(driven(), lead);
       boost.gain.setTargetAtTime(a, ac.currentTime, 0.013);
       out.gain.setTargetAtTime(b, ac.currentTime, 0.013);
     }
@@ -91,24 +96,36 @@ function clearAmps() {
 }
 function route(j, clean = false, lead = false) {
   let key = j + "/" + clean + "/" + lead;
-  if (amps.has(key)) return amps.get(key).input;
+  if (!amps.has(key))
+    amps.set(
+      key,
+      chain(j, clean, lead, detailed ? roomChannel(j, 0) : outputFor(j)),
+    );
+  return amps.get(key).input;
+}
+function chain(j, clean, lead, to) {
   let mod = [],
     bus = gain(1);
-  bus.connect(detailed ? roomChannel(j, 0) : outputFor(j));
+  bus.connect(to);
   let input = filter("highpass", clean ? 77 : lead ? 106 : 77),
     boost = null,
-    out = gain(1);
+    out = gain(1),
+    eq,
+    room = null,
+    wetness = 0,
+    line;
   if (clean) {
     let tilt = filter("peaking", 1450);
     tilt.gain.value = -5;
     tilt.Q.value = 0.75;
     let shimmer = filter("highshelf", 2900);
     shimmer.gain.value = 5;
-    input
+    line = input
       .connect(tilt)
       .connect(shimmer)
-      .connect(filter("lowpass", 7100))
-      .connect(out);
+      .connect(filter("lowpass", 7100));
+    [line, eq] = toneStack(line);
+    line.connect(out);
     out.gain.value = 0.93;
     // Slow stereo modulation on the clean voices.
     for (let sign of [-1, 1]) {
@@ -123,8 +140,13 @@ function route(j, clean = false, lead = false) {
       mod.push(lfo);
       out.connect(delay).connect(gain(0.19)).connect(pan).connect(bus);
     }
+  } else if (!links.amp) {
+    // Straight from the pickups
+    [line, eq] = toneStack(input);
+    line.connect(out);
+    out.gain.value = 1.15;
   } else {
-    let [a, b] = settings($("drive").value / 100, lead);
+    let [a, b] = settings(driven(), lead);
     boost = gain(a);
     out.gain.value = b;
     let sh = ac.createWaveShaper();
@@ -136,24 +158,27 @@ function route(j, clean = false, lead = false) {
     let tone = filter("peaking", lead ? 1450 : 700);
     tone.Q.value = 0.85;
     tone.gain.value = lead ? 2.2 : 0;
-    let line = input;
+    line = input;
     if (detailed) {
       let tighten = filter("lowshelf", 149);
       tighten.gain.value = lead ? -2 : -3.6;
       line = line.connect(tighten);
     }
     line = line.connect(boost).connect(sh).connect(tone);
-    if (detailed) line = speaker(line, lead, channels[j][2][0] <= 36);
+    if (detailed && links.cab)
+      line = speaker(line, lead, channels[j][2][0] <= 36);
     if (lead) {
       tone.frequency.value = 1430;
       tone.gain.value = -2;
-      line = line.connect(filter("lowpass", 4800));
+      if (links.cab) line = line.connect(filter("lowpass", 4800));
     }
-    line.connect(filter("lowpass", lead ? 5600 : 4900)).connect(out);
+    if (links.cab) line = line.connect(filter("lowpass", lead ? 5600 : 4900));
+    [line, eq] = toneStack(line);
+    line.connect(out);
   }
   out.connect(bus);
   if (detailed && (lead || clean)) {
-    let room = ac.createConvolver(),
+    let hall = ac.createConvolver(),
       size = ac.sampleRate * (clean ? 1.35 : 0.98);
     let ir = ac.createBuffer(2, size, ac.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -166,28 +191,32 @@ function route(j, clean = false, lead = false) {
           Math.exp(-t * (clean ? 4.2 : 5.7));
       }
     }
-    room.buffer = ir;
+    hall.buffer = ir;
+    wetness = clean ? 0.28 : 0.235;
+    room = gain(wetness * roomLevel());
     out
       .connect(filter("highpass", 190))
       .connect(filter("lowpass", 5100))
+      .connect(hall)
       .connect(room)
-      .connect(gain(clean ? 0.28 : 0.235))
       .connect(bus);
   }
-  let taps = lead
-    ? [
-        [0.071, 0.115, -0.47],
-        [0.282, 0.175, 0.52],
-        [0.434, 0.097, -0.62],
-        [0.571, 0.057, 0.4],
-      ]
-    : clean
+  let taps = !links.delay
+    ? []
+    : lead
       ? [
-          [0.081, 0.1, 0.57],
-          [0.328, 0.135, -0.63],
-          [0.47, 0.076, 0.6],
+          [0.071, 0.115, -0.47],
+          [0.282, 0.175, 0.52],
+          [0.434, 0.097, -0.62],
+          [0.571, 0.057, 0.4],
         ]
-      : [[0.123, 0.066, 0]];
+      : clean
+        ? [
+            [0.081, 0.1, 0.57],
+            [0.328, 0.135, -0.63],
+            [0.47, 0.076, 0.6],
+          ]
+        : [[0.123, 0.066, 0]];
   for (let [time, v, p] of taps) {
     let delay = ac.createDelay(1),
       pan = ac.createStereoPanner();
@@ -200,12 +229,17 @@ function route(j, clean = false, lead = false) {
       .connect(pan)
       .connect(bus);
   }
-  amps.set(key, { input, boost, out, lead, bus, mod });
-  return input;
+  return { input, boost, out, lead, bus, mod, eq, room, wetness };
 }
 
+// Phones: "playback" is heard in silent mode too, but in it Safari refuses to
+// open a microphone, which needs "play-and-record".
+function session(type) {
+  if (navigator.audioSession) navigator.audioSession.type = type;
+}
 function audio() {
   if (!ac) {
+    session("playback");
     ac = new AudioContext();
     master = gain(1.04);
     let comp = ac.createDynamicsCompressor();
@@ -213,15 +247,42 @@ function audio() {
     comp.ratio.value = 7;
     comp.attack.value = 0.001;
     comp.release.value = 0.14;
-    master.connect(comp).connect(gain(0.72)).connect(ac.destination);
+    // Several lead guitars at once can still pass full scale and crackle, so
+    // hold the peaks just under it. Browsers add make-up gain to a compressor,
+    // (1 / its gain at full scale) ** 0.6, which the last gain takes back out.
+    let limit = ac.createDynamicsCompressor(),
+      top = -1.5,
+      slope = 20;
+    limit.threshold.value = top;
+    limit.knee.value = 0;
+    limit.ratio.value = slope;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.08;
+    speakers = gain(10 ** ((0.6 * top * (1 - 1 / slope)) / 20));
+    speakers.level = speakers.gain.value;
+    master
+      .connect(comp)
+      .connect(gain(0.72))
+      .connect(limit)
+      .connect(speakers)
+      .connect(ac.destination);
 
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     let a = noise.getChannelData(0);
     for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
     drive();
+    studio();
   }
   ac.resume();
 }
+// On a phone, a call or another app takes the sound away. It comes back with
+// the page, at the latest when you touch it.
+function revive() {
+  if (ac && ac.state !== "running" && !document.hidden && (playing || ears.on))
+    ac.resume().catch(() => {});
+}
+for (const sign of ["visibilitychange", "focus", "pointerdown"])
+  addEventListener(sign, revive, true);
 function unpack(row) {
   if (row.buf) return row.buf;
   let b = ac.createBuffer(1, row[6], 32000);
@@ -265,8 +326,7 @@ function sound(event, when) {
     manual = raw?.live,
     F = manual || !bypass ? raw || {} : {};
   let touch = event.touch;
-  if (!manual && (mode === 2 || (solo || mode === 1 ? j !== fi : muted[j])))
-    return;
+  if (!manual && silent(j)) return;
   let [label, kind, tune] = channels[j],
     dr = kind === 2;
   let offsetMs = touch?.delay || 0;
@@ -522,17 +582,36 @@ function sound(event, when) {
     );
   }
   env.gain.exponentialRampToValueAtTime(0.0001, when + dur + tail);
-  s.onended = () => voices.delete(s);
+  // Unplug the whole voice once it ends. Left connected, finished notes keep
+  // costing audio time until the browser cannot keep up with a fast solo.
+  s.onended = () => {
+    voices.delete(s);
+    pan.disconnect();
+  };
   voices.add(s);
   s.start(when, offset);
   s.stop(when + dur + tail + 0.018);
 }
-let booked = 0;
+// Parts you do not hear: muted, left out by Solo, or making room for you.
+const silent = (j) =>
+  mode === 2 ||
+  ((taping || timed()) && !bandMayPlay()) ||
+  (!standby && channels[j][1] === 0) ||
+  (j === fi && (taping || takeHeard() || (timed() && !live.guide))) ||
+  (solo || mode === 1 || deck === "training" ? j !== fi : muted[j]);
+let booked = 0,
+  startLocal = 0;
 function silence() {
+  clearTimeout(startLocal);
+  counted = [];
+  stopTake();
   endJam();
   clearAmps();
   vibrating.clear();
-  for (let { tail } of ambience.values()) tail.disconnect();
+  for (let { input, tail } of ambience.values()) {
+    input.disconnect();
+    tail.disconnect();
+  }
   ambience.clear();
   openHat = null;
   booked = 0;
@@ -544,24 +623,29 @@ function tick() {
   if (!playing) return;
   let now =
     mode === 2
-      ? (local.currentTime - +$("offset").value) * 1000
+      ? audioToChart(local.currentTime)
       : anchor + Math.max(0, ac.currentTime - started) * 1000 * speed;
   if (now >= hi) {
-    if (!repeat) {
+    if (!repeat || taping) {
       pause();
-      pos = song.dur - 1;
-      $("play").textContent = "↻ Replay";
+      pos = hi - 1;
+      showPlay("again");
+      if (taping) endTake();
+      else liveEnded();
       return;
     }
     if (mode === 2) {
+      if (loopPassed()) return;
       seek(lo + ((now - hi) % (hi - lo)));
       return;
     }
+    if (loopPassed()) return;
     tapLast = null;
     let n = Math.floor((now - lo) / (hi - lo));
     started += (hi - anchor + (n - 1) * (hi - lo)) / 1000 / speed;
     anchor = lo;
     now = lo + ((now - lo) % (hi - lo));
+    playTake(started, lo);
     head = ix(queue, (booked >= n ? hi : lo) - 0.001) + 1;
     booked = Math.max(0, booked - n);
   }
@@ -576,7 +660,7 @@ function tick() {
         Math.max(ac.currentTime, started + (e[0] - anchor) / 1000 / speed),
       );
   }
-  if (repeat && until >= hi) {
+  if (repeat && !taping && until >= hi) {
     while (booked === 0 || hi + (booked - 1) * (hi - lo) < until) {
       let cycle = hi + booked * (hi - lo);
       if (cycle >= until) break;
@@ -599,31 +683,72 @@ setInterval(tick, 22);
 function pause() {
   playing = false;
   silence();
-  $("play").textContent = "▶ Play";
+  showPlay("play");
   dirty = true;
 }
-function seek(t, preview = false) {
+// The big key shows what pressing it will do.
+function showPlay(state, count = "") {
+  const key = $("play");
+  if (key.dataset.state === state && $("count").textContent === String(count))
+    return;
+  key.dataset.state = state;
+  $("count").textContent = count;
+  key.setAttribute(
+    "aria-label",
+    {
+      play: "Play",
+      pause: "Pause",
+      again: "Play again",
+      count: "Stop counting in",
+    }[state],
+  );
+  key
+    .querySelector("use")
+    .setAttribute(
+      "href",
+      "#i-" + ({ pause: "pause", again: "again" }[state] || "play"),
+    );
+}
+// `count` clicks the beats of one bar before the music starts.
+function seek(t, preview = false, count = false) {
+  if (taping?.rolling) dropTake();
   tapLast = null;
   silence();
   pos = clamp(t, 0, song.dur - 1);
   bar = Math.max(0, ix(song.bars, pos));
   dirty = true;
-  lo = repeat ? song.bars[bar][0] : 0;
-  hi = repeat ? (song.bars[bar + 1]?.[0] ?? song.dur) : song.dur;
+  // A chosen passage plays as a whole. Leaving it ends the choice, and a loop
+  // carries on with the phrase you went to.
+  if (loopRange && (pos < loopRange[0] || pos >= loopRange[1]))
+    loopRange = null;
+  if (repeat && !loopRange) {
+    loopRange = rangeOf(phraseList[phraseAt(pos)]);
+    loopRange.auto = true;
+    pos = clamp(pos, loopRange[0], loopRange[1] - 1);
+  }
+  lo = loopRange?.[0] ?? 0;
+  hi = loopRange?.[1] ?? song.dur;
   head = ix(queue, pos - 0.001) + 1;
   if (!$("notePanel").hidden) pickNote();
   if (mode === 2 && url) {
     local.playbackRate = speed;
-    local.currentTime = Math.max(0, pos / 1000 + +$("offset").value);
-    if (playing)
-      local.play().catch((e) => {
-        if (e.name !== "AbortError") pause();
-      });
+    local.currentTime = Math.max(0, chartToAudio(pos));
+    if (!playing) return;
+    const wait = count ? countBar() : 0;
+    started = ac.currentTime + wait;
+    startLocal = setTimeout(
+      () =>
+        local.play().catch((e) => {
+          if (e.name !== "AbortError") pause();
+        }),
+      wait * 1000,
+    );
     return;
   }
   if (playing) {
+    const wait = count ? countBar() : 0;
     // Resume held strings without re-triggering their pick transient.
-    for (let i = head - 1; i >= 0 && queue[i][0] > pos - 8000; i--) {
+    for (let i = head - 1; !wait && i >= 0 && queue[i][0] > pos - 8000; i--) {
       let [t, l, str, f, v, fx, j] = queue[i],
         left = t + l - pos;
       if (
@@ -646,25 +771,30 @@ function seek(t, preview = false) {
       sound([pos, left, str, f, v, r, j], ac.currentTime + 0.015);
     }
     anchor = pos;
-    started = ac.currentTime + 0.015;
+    started = ac.currentTime + 0.015 + wait;
+    playTake(started);
     tick();
   } else if (preview && mode !== 2) {
     audio();
+    deafen(1.2);
     for (let i = head; i < queue.length && queue[i][0] <= pos + 1; i++)
       sound(queue[i], ac.currentTime);
   }
 }
 function toggle() {
   notePanelState(false);
+  if (deck === "training") return playDrill();
+  if (!playing && coachTakesOver()) return;
+  if (taping?.rolling) return dropTake();
   if (playing) return pause();
   if (mode === 2 && !url) return $("file").click();
   audio();
   playing = true;
-  $("play").textContent = "Ⅱ Pause";
-  let t = pos >= song.dur - 2 ? 0 : pos;
-  if (!repeat && mode !== 2 && (solo || mode === 1) && t < part[3][0][0])
+  showPlay("pause");
+  let t = pos >= hi - 2 ? lo : pos;
+  if (!loopRange && mode !== 2 && (solo || mode === 1) && t < part[3][0][0])
     t = part[3][0][0];
-  seek(t);
+  seek(t, false, taping || timed() || isOn("countIn"));
 }
 function step(dir) {
   let a = part[3],
@@ -702,9 +832,10 @@ function focus(j) {
   k = part[1];
   $("follow").value = followAuto ? -1 : j;
   if (old !== k || !followAuto) {
-    view = 0;
+    angle = 0;
     reset();
   }
+  marked = null;
   dirty = true;
   $("closeup").textContent = ["Frets", "Frets", "Overhead", "Keys", "Meters"][
     k
@@ -718,19 +849,25 @@ function focus(j) {
   if (tapMode) resetTap();
   if (playing && (solo || mode === 1)) seek(pos);
 }
-function load(i) {
+// `told` says whether to mention the tuning the song needs.
+function load(i, told = false) {
+  wanted = i;
+  if (tracksBySong[i].stub) {
+    pause();
+    fetchSong(i, told);
+    return;
+  }
   notePanelState(false);
   if (tapMode) setTap(false);
   pause();
   si = i;
-  if (master) master.gain.setTargetAtTime(1.04, ac.currentTime, 0.012);
   song = tracksBySong[i];
   channels = song.tracks;
   muted = channels.map(() => false);
-  repeat = solo = false;
-  followAuto = true;
+  repeat = solo = followAuto = false;
   mode = 0;
-  view = 0;
+  angle = 0;
+  aimed = null;
   reset();
   if (url) URL.revokeObjectURL(url);
   url = "";
@@ -738,8 +875,8 @@ function load(i) {
   $("local").hidden = true;
   $("sound").selectedIndex = 0;
   $("offset").value = song.offset;
+  practiceReset();
   $("msg").textContent = "";
-  $("by").textContent = song.artist.toUpperCase() + "  /  " + song.format;
   $("name").textContent = song.name;
   $("songs").value = i;
   $("seek").max = song.dur - 1;
@@ -747,10 +884,11 @@ function load(i) {
     song.tracks.length +
     (song.tracks.length === 1 ? " part · " : " parts · ") +
     song.bars.length +
-    " bars";
+    " bars · " +
+    song.format;
   $("description").textContent =
     "The simulated audio, fingering and drum sticking are estimates. Use the part selector to follow an instrument, then click Solo to isolate it.";
-  $("follow").replaceChildren(new Option("Auto • band", -1));
+  $("follow").replaceChildren(new Option("Auto · whole band", -1));
   $("mix").replaceChildren();
   queue = [];
   channels.forEach(([name, type, notes, events], j) => {
@@ -776,17 +914,19 @@ function load(i) {
   findTech();
   $("pads").hidden = true;
   $("jam").classList.remove("on");
-  $("drive").value = 35;
-  drive();
+  resetGain();
   queue.sort((a, b) => a[0] - b[0]);
   $("jump").replaceChildren();
   song.bars.forEach(([t, a, b, bpm, label], j) => {
     if (j === 0 || label || j % 16 === 0)
       $("jump").add(new Option(fmt(t) + "  " + (label || "Bar " + (j + 1)), t));
   });
-  for (let [j, b] of [...$("list").querySelectorAll("button")].entries())
-    b.classList.toggle("sel", j === i);
-  let lead = channels.findIndex((t) => t[3][0][0] < 3500);
-  focus(lead < 0 ? queue[0][6] : lead);
+  optionsList.forEach((b, j) => b.classList.toggle("sel", j === i));
+  forgetReset();
+  const last = keep(partKey());
+  focus(channels[last] ? +last : bestPart());
+  takesFor();
   seek(0);
+  if (deck === "training") enterTraining();
+  if (told) tuneNotice();
 }

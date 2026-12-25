@@ -60,3 +60,34 @@ test("rejects empty and oversized input", () => {
   assert.throws(() => readScore(new Uint8Array()), /non-empty/);
   assert.throws(() => readScore(new Uint8Array(8388609)), /8 MiB/);
 });
+
+test("moves a chord note nobody could reach to the same pitch under the hand", () => {
+  const tex = new importer.AlphaTexImporter();
+  tex.initFromString(
+    '\\track "Ann | 1960 Guitar | Rhythm (Left)" \\staff {tabs} \\instrument 27 (18.6 1.5 3.4).2 (3.5 5.4 5.3).2',
+    new Settings(),
+  );
+  const s = readScore(
+    new exporter.Gp7Exporter().export(tex.readScore(), new Settings()),
+    "reach.gp",
+  );
+  const [name, , tune, events] = s.tracks[0];
+  assert.match(name, /Rhythm \(Left\) · Ann$/);
+  assert.deepEqual(
+    events.slice(0, 3).map((e) => [e[2], e[3]]),
+    [
+      [1, 1],
+      [2, 3],
+      [3, 3],
+    ],
+  );
+  assert.equal(tune[3] + 3, tune[0] + 18);
+  assert.deepEqual(
+    events.slice(3).map((e) => [e[2], e[3]]),
+    [
+      [1, 3],
+      [2, 5],
+      [3, 5],
+    ],
+  );
+});

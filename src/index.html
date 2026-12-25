@@ -1,1078 +1,1054 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>Stage Live</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      background: #121314;
-      color: #f1eee5;
-      font:
-        14px Arial,
-        sans-serif;
-      --a: #ff784a;
-      --dim: #a6a9ab;
-      --border: #343638;
-      --teal: #7ae4ce;
-    }
-    main {
-      display: grid;
-      grid-template-columns: 255px 1fr;
-      max-width: 1920px;
-      margin: auto;
-    }
-    aside {
-      height: 100dvh;
-      position: sticky;
-      top: 0;
-      overflow: auto;
-      padding: 24px 14px;
-      background: #191a1c;
-      border-right: 1px solid var(--border);
-      scrollbar-width: thin;
-    }
-    article {
-      min-width: 0;
-    }
-    button,
-    select,
-    .file {
-      color: inherit;
-      cursor: pointer;
-      font: 600 13px Arial;
-      background: #25272a;
-      border: 1px solid #404244;
-      border-radius: 7px;
-      padding: 9px 12px;
-    }
-    button:hover,
-    select:hover,
-    .file:hover {
-      border-color: #dad6ce;
-    }
-    button:disabled {
-      opacity: 0.5;
-      cursor: default;
-    }
-    .row,
-    header,
-    footer,
-    nav,
-    .info,
-    .split {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .split,
-    header,
-    footer,
-    nav,
-    .info {
-      justify-content: space-between;
-    }
-    small,
-    .mono,
-    footer,
-    #note,
-    aside b {
-      font:
-        12px Consolas,
-        monospace;
-      letter-spacing: 0.04em;
-      color: var(--dim);
-    }
-    aside h2 {
-      margin: 0 10px 20px;
-      font: 900 22px Arial;
-      letter-spacing: -0.05em;
-    }
-    aside b {
-      display: block;
-      color: var(--teal);
-      margin: 19px 9px 6px;
-      font-size: 11px;
-    }
-    aside button {
-      width: 100%;
-      text-align: left;
-      background: none;
-      border: 1px solid transparent;
-      display: flex;
-      align-items: center;
-      padding: 7px;
-      gap: 9px;
-      font-weight: 500;
-    }
-    aside button span {
-      flex: 1;
-    }
-    aside small {
-      font-size: 11px;
-    }
-    aside button.sel {
-      color: var(--a);
-      background: #362622;
-      border-color: #61392c;
-    }
-    aside button.sel small {
-      color: inherit;
-    }
-    h1 {
-      margin: 3px 0 0;
-      font-size: clamp(22px, 3vw, 42px);
-      letter-spacing: -0.045em;
-      line-height: 1.04;
-    }
-    header {
-      padding: 17px 3%;
-    }
-    #by {
-      color: var(--a);
-      font-weight: bold;
-    }
-    #stage {
-      height: clamp(335px, calc(100dvh - 496px), 900px);
-      position: relative;
-      background: radial-gradient(ellipse at 46% 40%, #383c40, #1b1d20 75%);
-      overflow: hidden;
-    }
-    canvas {
-      display: block;
-      touch-action: none;
-    }
-    #stage canvas {
-      cursor: grab;
-    }
-    nav,
-    .info {
-      position: absolute;
-      z-index: 1;
-      left: 3%;
-      right: 3%;
-      pointer-events: none;
-    }
-    nav {
-      top: 13px;
-    }
-    .info {
-      bottom: 12px;
-    }
-    nav button,
-    .info button,
-    .info select {
-      pointer-events: auto;
-      background: #111315ed;
-    }
-    button.on {
-      background: #ece9df;
-      color: #18191a;
-    }
-    #play,
-    #solo.on {
-      background: var(--a);
-      border-color: transparent;
-      color: #141516;
-    }
-    #play {
-      min-width: 86px;
-    }
-    #note {
-      background: #121416df;
-      padding: 9px;
-      border-radius: 5px;
-    }
-    section {
-      padding: 13px 3% 0;
-    }
-    input {
-      accent-color: var(--a);
-      width: 86px;
-    }
-    #seek {
-      flex: 1;
-      min-width: 75px;
-    }
-    #tab {
-      width: 100%;
-      height: 140px;
-      cursor: pointer;
-    }
-    #mix {
-      margin-bottom: 12px;
-    }
-    #mix button {
-      padding: 6px 10px;
-      font-size: 12px;
-      color: #828488;
-    }
-    #mix button.active {
-      background: #232e2c;
-      color: var(--teal);
-      border-color: #36534e;
-    }
-    #mix button.focus {
-      box-shadow: inset 0 -2px var(--a);
-    }
-    #timeline {
-      margin: 13px 0;
-    }
-    #bars {
-      display: flex;
-      gap: 4px;
-      margin-bottom: 9px;
-    }
-    #bars button {
-      flex: 1;
-      padding: 5px 0;
-      background: linear-gradient(90deg, #85432e var(--p), #25272a var(--p));
-      font:
-        12px Consolas,
-        monospace;
-    }
-    #bars .here {
-      border-color: var(--a);
-    }
-    footer {
-      padding: 12px 3%;
-      border-top: 1px solid var(--border);
-    }
-    a {
-      color: inherit;
-    }
-    dialog {
-      background: #222527;
-      color: inherit;
-      border: 1px solid #4d5052;
-      border-radius: 12px;
-      width: min(510px, 95vw);
-      line-height: 1.55;
-      padding: 24px;
-    }
-    dialog::backdrop {
-      background: #000a;
-    }
-    #songs {
-      display: none;
-    }
-    #jump {
-      max-width: 210px;
-    }
-    #status {
-      color: var(--teal);
-      font-size: 12px;
-    }
-    #local {
-      padding: 7px 3%;
-    }
-    #local input {
-      width: 78px;
-    }
-    #local input[type="file"] {
-      width: 215px;
-    }
-    @media (max-width: 980px) {
-      main {
-        display: block;
-      }
-      aside {
-        display: none;
-      }
-      #songs {
-        display: block;
-        width: 100%;
-        flex-basis: 100%;
-      }
-      header {
-        padding: 11px 3%;
-      }
-      .hint {
-        display: none;
-      }
-      #stage {
-        height: clamp(288px, 43dvh, 465px);
-      }
-      button,
-      select {
-        padding: 8px;
-        font-size: 12px;
-      }
-      .row,
-      nav,
-      .split,
-      .info {
-        gap: 5px;
-      }
-      #mix {
-        overflow-x: auto;
-        flex-wrap: nowrap;
-        white-space: nowrap;
-      }
-      #jump {
-        max-width: 140px;
-      }
-      #tab {
-        height: 134px;
-      }
-      #note {
-        font-size: 11px;
-      }
-      #follow {
-        max-width: 145px;
-      }
-      #time {
-        font-size: 11px;
-      }
-      #help {
-        padding: 7px;
-      }
-      #status {
-        max-width: 240px;
-      }
-    }
-    @media (max-width: 560px) {
-      header h1 {
-        font-size: 23px;
-      }
-      #titlebox {
-        width: 100%;
-      }
-      #stage {
-        height: 302px;
-      }
-      #time {
-        width: 100%;
-      }
-      #note {
-        max-width: 96%;
-      }
-      #mix button {
-        padding: 7px;
-      }
-      #drive {
-        width: 60px;
-      }
-    }
-    [hidden] {
-      display: none !important;
-    }
-    #techrow,
-    #drill,
-    #pads {
-      margin: 0 0 10px;
-    }
-    #padkeys button {
-      touch-action: none;
-      user-select: none;
-      color: var(--teal);
-      min-width: 37px;
-    }
-    #stems button {
-      color: var(--d);
-      padding: 7px 10px;
-    }
-    #stems button.lit {
-      background: var(--d);
-      color: #15171a;
-      border-color: transparent;
-    }
-    #techrow button,
-    #techrow select,
-    #fills {
-      padding: 7px 10px;
-    }
-    #drums {
-      color: #ffd17b;
-    }
-    #drums.on {
-      background: #ffd17b;
-      color: #171819;
-    }
-    #badge {
-      color: #fff1cf;
-      background: #131416e6;
-      padding: 9px 12px;
-      border-radius: 6px;
-      position: absolute;
-      top: 61px;
-      left: 3%;
-      font:
-        600 13px Consolas,
-        monospace;
-      pointer-events: none;
-      border-left: 3px solid #ffbc58;
-    }
-    #badge small {
-      display: block;
-      margin-top: 5px;
-    }
-    #tab.dr {
-      height: 170px;
-    }
-    #stems {
-      gap: 5px;
-    }
-    #pads small {
-      letter-spacing: 0;
-    }
-    #tech {
-      max-width: 200px;
-    }
-    #drill small {
-      margin-left: auto;
-    }
-    #pads button.on {
-      color: #111;
-    }
-    #meter {
-      white-space: nowrap;
-    }
-    @media (max-width: 620px) {
-      #techrow button,
-      #techrow select,
-      #stems button,
-      #fills {
-        padding: 7px;
-        font-size: 11px;
-      }
-      #tech {
-        max-width: 138px;
-      }
-      #drill small {
-        display: none;
-      }
-      #badge {
-        font-size: 11px;
-        top: 51px;
-        padding: 6px 8px;
-      }
-      #badge small {
-        font-size: 10px;
-      }
-      #padkeys button {
-        min-width: 32px;
-      }
-      #techrow,
-      #drill {
-        gap: 4px;
-      }
-      #note {
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
-      }
-      #jump {
-        max-width: 100px;
-      }
-      #speed {
-        max-width: 68px;
-      }
-    }
-    @media (min-width: 981px) {
-      #stage:has(+ section #drill:not([hidden])) {
-        height: clamp(295px, calc(100dvh - 496px), 900px);
-      }
-    }
-    @media (max-width: 620px) {
-      #stage:has(+ section #drill:not([hidden])) {
-        height: 276px;
-      }
-      #stems button {
-        padding: 7px 6px;
-      }
-      #drill {
-        margin-bottom: 8px;
-      }
-    }
-    @media (min-width: 981px) and (max-width: 1170px) {
-      #drill button,
-      #fills {
-        font-size: 11px;
-        padding: 7px;
-      }
-    }
-    @media (max-width: 620px) {
-      #stems {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        width: 100%;
-      }
-      #stems button {
-        white-space: nowrap;
-      }
-      #stems {
-        scrollbar-width: thin;
-      }
-      #drill {
-        max-width: 100%;
-      }
-    }
-    @media (max-width: 620px) {
-      #drill #stems {
-        display: contents;
-      }
-      #drill #fills {
-        width: calc(100% - 165px);
-        max-width: 195px;
-      }
-      #drill #stems button {
-        flex: auto;
-      }
-      #drill #stems button:nth-child(4) {
-        min-width: 40px;
-      }
-      #stage:has(+ section #drill:not([hidden])) {
-        height: 270px;
-      }
-    }
-    #quickWrap {
-      pointer-events: auto;
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      background: #111315ed;
-      padding: 0 5px 0 10px;
-      height: 35px;
-      border-radius: 7px;
-      border: 1px solid #404244;
-    }
-    #quick,
-    #faders input {
-      cursor: pointer;
-      touch-action: pan-y;
-      accent-color: var(--color);
-      height: 27px;
-      margin: 0;
-    }
-    #quick {
-      width: 110px;
-    }
-    #quickWrap button,
-    .strip button {
-      background: transparent;
-      color: var(--color);
-      padding: 5px 1px;
-      border-color: transparent;
-      width: 45px;
-      font:
-        600 12px Consolas,
-        monospace;
-    }
-    #quickWrap button:hover,
-    .strip button:hover {
-      border-color: var(--color);
-    }
-    #panel {
-      margin-bottom: 12px;
-      border: 1px solid #404244;
-      background: #1b1e20;
-      border-radius: 9px;
-      padding: 10px 14px;
-    }
-    #panel .row button {
-      padding: 6px 10px;
-    }
-    #doneLevels {
-      color: var(--teal);
-    }
-    #faders {
-      display: grid;
-      gap: 4px 20px;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-      margin: 8px 0;
-    }
-    .strip {
-      display: grid;
-      align-items: center;
-      gap: 8px;
-      grid-template-columns: 32% 1fr 46px;
-      padding: 4px 4px 4px 9px;
-      border-left: 3px solid transparent;
-      border-radius: 4px;
-      background: #222528;
-    }
-    .strip.selected {
-      border-left-color: var(--color);
-      background: #2c3033;
-    }
-    .strip label {
-      font-weight: bold;
-      font-size: 13px;
-      overflow-wrap: anywhere;
-    }
-    .strip.quiet label {
-      color: #9fa3a7;
-    }
-    #faders input {
-      min-width: 0;
-      width: 100%;
-    }
-    #mixHint {
-      display: block;
-      line-height: 1.4;
-    }
-    @media (max-width: 620px) {
-      #quickWrap {
-        height: 32px;
-        padding: 0 2px 0 6px;
-      }
-      #quick {
-        width: clamp(62px, 19vw, 100px);
-      }
-      #quickWrap button {
-        width: 37px;
-        font-size: 11px;
-      }
-      #panel {
-        padding: 9px;
-      }
-      #panel .row button {
-        font-size: 11px;
-        padding: 6px 8px;
-      }
-      .strip {
-        gap: 5px;
-      }
-      #follow {
-        max-width: clamp(82px, 30vw, 130px);
-      }
-    }
-    @media (max-width: 720px) {
-      #stage {
-        overflow: visible;
-        margin-bottom: 49px;
-      }
-      .info {
-        bottom: auto;
-        top: calc(100% - 19px);
-        gap: 3px;
-      }
-      .info .row {
-        flex-wrap: nowrap;
-        max-width: 100%;
-      }
-      #note {
-        padding: 6px 3px;
-        max-width: 100%;
-      }
-      #follow {
-        min-width: 0;
-        max-width: 30vw;
-      }
-      .info button {
-        flex-shrink: 0;
-      }
-    }
-    #filterSongs {
-      display: block;
-      width: 100%;
-      padding: 10px;
-      margin-bottom: 13px;
-      background: #121314;
-      border: 1px solid #404244;
-      border-radius: 7px;
-      font-size: 13px;
-      color: #eee;
-    }
-    #stage #roll {
-      position: absolute;
-      inset: 54px 0 56px;
-      width: 100%;
-      height: calc(100% - 110px);
-      cursor: crosshair;
-    }
-    #tapRow {
-      margin: 0 0 12px;
-      background: #1e2021;
-      border-radius: 8px;
-      padding: 7px 10px;
-    }
-    #tapPad {
-      background: #ffce77;
-      touch-action: none;
-      color: #151619;
-      font-size: 15px;
-      min-width: 135px;
-      padding: 13px;
-    }
-    #tapStat {
-      font:
-        13px Consolas,
-        monospace;
-      flex: 1;
-      color: var(--teal);
-    }
-    @media (max-width: 720px) {
-      nav button {
-        padding: 7px 6px;
-        font-size: 11px;
-      }
-      #stage #roll {
-        inset: 50px 0 26px;
-        height: calc(100% - 76px);
-      }
-      #tapPad {
-        min-width: 86px;
-      }
-      #tapStat {
-        font-size: 11px;
-      }
-      #tapClear {
-        padding: 6px;
-      }
-      #tapToggle {
-        padding: 7px;
-      }
-      #time {
-        width: auto;
-      }
-    }
-    #notePanel {
-      padding: 10px 12px;
-      border: 1px solid #454443;
-      border-radius: 8px;
-      margin: 0 0 10px;
-      background: #202124;
-    }
-    #notePanel button,
-    #notePanel select {
-      padding: 6px 9px;
-    }
-    #noteTools {
-      margin-top: 7px;
-    }
-    #noteValue {
-      font:
-        13px Consolas,
-        monospace;
-      color: var(--teal);
-    }
-    #filterSongs {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      box-shadow:
-        0 -24px #191a1c,
-        0 4px 0 #191a1c;
-    }
-    @media (max-width: 560px) {
-      #techrow select {
-        max-width: 123px;
-      }
-      #techrow button {
-        padding: 7px 5px;
-      }
-    }
-    #techHand {
-      position: absolute;
-      right: 3%;
-      top: 59px;
-      max-width: 58%;
-      font:
-        600 12px Consolas,
-        monospace;
-      color: var(--teal);
-      background: #101314ea;
-      padding: 8px 10px;
-      border-radius: 6px;
-      pointer-events: none;
-    }
-    @media (max-width: 720px) {
-      #techHand {
-        top: auto;
-        bottom: 24px;
-        font-size: 10px;
-        max-width: 95%;
-        padding: 5px 7px;
-      }
-      header button,
-      header select {
-        font-size: 11px;
-        padding: 7px 6px;
-      }
-    }
-    #notice {
-      padding: 12px 18px;
-      color: var(--teal);
-      background: #192829;
-      overflow-wrap: anywhere;
-    }
-    #openScore {
-      color: #0d1011;
-      background: var(--teal);
-      border-color: var(--teal);
-      font-weight: 700;
-    }
-    header > .row {
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-    header #titlebox {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    aside button span {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    #mix button {
-      max-width: 260px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    @media (max-width: 980px) {
-      header > .row {
-        justify-content: flex-start;
-        gap: 5px;
-      }
-    }
-    @media (max-width: 470px) {
-      header > .row {
-        width: 100%;
-      }
-      header > .row button,
-      header > .row select {
-        padding: 7px 5px;
-      }
-      #sound {
-        max-width: 107px;
-      }
-      #follow {
-        max-width: 118px;
-      }
-    }
-    #agent {
-      font-size: 12px;
-      color: var(--teal);
-      white-space: nowrap;
-    }
-    #handoff textarea {
-      background: #101215;
-      color: #f7f3e9;
-      padding: 12px;
-      width: 100%;
-      font: 15px/1.4 Arial;
-      border: 1px solid #505359;
-      border-radius: 8px;
-      margin-bottom: 14px;
-      min-height: 150px;
-    }
-    #handoff a {
-      margin-left: 12px;
-      color: var(--teal);
-    }
-    @media (max-width: 390px) {
-      footer {
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      #agent {
-        padding: 6px;
-      }
-    }
-  </style>
-  <body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#100f0e" />
+    <!-- From the Home Screen it opens without the browser around it. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Stage Live" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link rel="icon" type="image/svg+xml" href="/*ICON*/" />
+    <title>Stage Live</title>
+    <script>
+      // Before anything shows: how the page is laid out, and the look you chose
+      {
+        const root = document.documentElement,
+          is = (query) => matchMedia(query).matches,
+          kept = (key) => {
+            try {
+              return localStorage.getItem("stage.live." + key);
+            } catch {}
+          };
+        // A desk needs no name. Small windows, and every screen that you
+        // touch, get one page that never scrolls: tall, low, or two halves with
+        // a fold between them, stand (one above the other) and book (side by
+        // side). See small.css and fold.js.
+        window.stageLayout = () => {
+          const w = innerWidth,
+            h = innerHeight,
+            touched = is("(pointer: coarse)"),
+            halves = is("(vertical-viewport-segments: 2)")
+              ? "stand"
+              : is("(horizontal-viewport-segments: 2)")
+                ? "book"
+                : kept("halves") === "on" && Math.min(w, h) > 540
+                  ? h > w
+                    ? "stand"
+                    : "book"
+                  : "",
+            name =
+              halves ||
+              (w > h && (touched || h <= 640)
+                ? "low"
+                : touched || w <= 860
+                  ? "tall"
+                  : "");
+          if (name) root.dataset.layout = name;
+          else delete root.dataset.layout;
+          return name;
+        };
+        stageLayout();
+        root.dataset.skin = kept("skin") === "clean" ? "clean" : "";
+      }
+    </script>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body data-deck="practice">
+    <svg id="icons" aria-hidden="true">
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M6 3.5 21 12 6 20.5z" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M5 4h5v16H5zM14 4h5v16h-5z" />
+      </symbol>
+      <symbol id="i-again" viewBox="0 0 24 24">
+        <path class="line" d="M5.5 9A7.5 7.5 0 1 1 4.6 13" />
+        <path d="M3 3.5v7h7z" />
+      </symbol>
+      <symbol id="i-loop" viewBox="0 0 24 24">
+        <path
+          class="line"
+          d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H17M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H7"
+        />
+        <path d="M15.5 1.5 21 6l-5.5 4.5zM8.5 13.5 3 18l5.5 4.5z" />
+      </symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24">
+        <path d="M3 5h3v14H3zM14 5v14L6.5 12zM22 5v14l-7.5-7z" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M18 5h3v14h-3zM10 5v14l7.5-7zM2 5v14l7.5-7z" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="M5 5h3v14H5zM19 5v14L9 12z" />
+      </symbol>
+      <symbol id="i-fwd" viewBox="0 0 24 24">
+        <path d="M16 5h3v14h-3zM5 5v14l10-7z" />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24">
+        <path d="M5 9h14l-7 8z" />
+      </symbol>
+      <symbol id="i-songs" viewBox="0 0 24 24">
+        <path class="line" d="M9 17.5V5.5l11-2v12" />
+        <circle cx="6.5" cy="17.5" r="3.2" />
+        <circle cx="17.5" cy="15.5" r="3.2" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect x="8.5" y="2" width="7" height="12" rx="3.5" />
+        <path class="line" d="M5 11a7 7 0 0 0 14 0M12 18v3.5" />
+      </symbol>
+      <symbol id="i-fork" viewBox="0 0 24 24">
+        <path class="line" d="M7.5 2v7.5a4.5 4.5 0 0 0 9 0V2M12 14v8" />
+      </symbol>
+      <symbol id="i-cube" viewBox="0 0 24 24">
+        <path
+          class="line"
+          d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.5 20.5 7M12 11.5v10"
+        />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="4.5" cy="12" r="2.3" />
+        <circle cx="12" cy="12" r="2.3" />
+        <circle cx="19.5" cy="12" r="2.3" />
+      </symbol>
+      <symbol id="i-fold" viewBox="0 0 24 24">
+        <path
+          class="line"
+          d="M5 3h14v9.500H5zM5 12.500 2.500 20.500h19L19 12.500"
+        />
+      </symbol>
+      <symbol id="i-angle" viewBox="0 0 24 24">
+        <rect x="1.5" y="6" width="14" height="12" rx="2.5" />
+        <path d="M17 10.500l5.500-3.500v10l-5.500-3.500z" />
+      </symbol>
+      <symbol id="i-neck" viewBox="0 0 24 24">
+        <path class="line" d="M7 2v20M17 2v20M7 7h10M7 12.500h10M7 18h10" />
+        <circle cx="12" cy="9.700" r="2" />
+      </symbol>
+      <symbol id="i-practice" viewBox="0 0 24 24">
+        <path class="line" d="M2 5.500h20M2 12h20M2 18.500h20" />
+        <circle cx="8" cy="12" r="3.400" />
+        <circle cx="16.500" cy="5.500" r="3.400" />
+      </symbol>
+      <symbol id="i-training" viewBox="0 0 24 24">
+        <path class="line" d="M4.400 18.500a9.500 9.500 0 1 1 15.200 0" />
+        <path class="line" d="M12 14l4-6" />
+        <circle cx="12" cy="14" r="2.400" />
+      </symbol>
+      <symbol id="i-player" viewBox="0 0 24 24">
+        <path class="line" d="M13.500 10.500 20.500 3.500" />
+        <path d="M19 1.500l3.500 3.500-1.800 1.800-3.500-3.500z" />
+        <path
+          d="M14.800 9.200c1.700 1.700 1.500 3.800.1 5-1 .900-1.300 1.300-1.600 2.700-.6 2.900-2.900 5.300-6.300 5.300-3 0-5.200-2.300-5.200-5.200 0-3.400 2.400-5.700 5.300-6.300 1.400-.300 1.800-.600 2.700-1.600 1.200-1.400 3.300-1.600 5 .1zM8.300 13.700a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z"
+        />
+      </symbol>
+      <symbol id="i-studio" viewBox="0 0 24 24">
+        <circle class="line" cx="12" cy="13" r="7.500" />
+        <path
+          class="line"
+          d="M12 13 8.500 8.700M3 5.500l1.300 1.200M21 5.500l-1.300 1.200"
+        />
+      </symbol>
+      <symbol id="i-takes" viewBox="0 0 24 24">
+        <circle class="line" cx="7" cy="11.500" r="4.700" />
+        <circle class="line" cx="17" cy="11.500" r="4.700" />
+        <path class="line" d="M7 16.200h10" />
+      </symbol>
+      <symbol id="i-look" viewBox="0 0 24 24">
+        <circle class="line" cx="12" cy="12" r="9.3" />
+        <path d="M12 2.7a9.3 9.3 0 0 1 0 18.6z" />
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24">
+        <path d="M3 9h4l6-5v16l-6-5H3z" />
+        <path
+          class="line wave"
+          d="M16.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"
+        />
+      </symbol>
+      <symbol id="i-mixer" viewBox="0 0 24 24">
+        <path class="line" d="M5 3v18M12 3v18M19 3v18" />
+        <path d="M2 13h6v4H2zM9 6h6v4H9zM16 11h6v4h-6z" />
+      </symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24">
+        <path class="line" d="M2 12h4l2.5-7 4 15 3-10 1.5 2H22" />
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle class="line" cx="12" cy="12" r="9.5" />
+        <path class="line" d="M9.2 9.3a2.9 2.9 0 1 1 4 2.9c-.8.4-1.2.9-1.2 2" />
+        <circle cx="12" cy="17.3" r="1.3" />
+      </symbol>
+      <symbol id="i-flip" viewBox="0 0 24 24">
+        <path class="line" d="M4 10a8 8 0 0 1 14-3.5M20 14a8 8 0 0 1-14 3.5" />
+        <path d="M20.5 2v7h-7zM3.5 22v-7h7z" />
+      </symbol>
+      <symbol id="i-drive" viewBox="0 0 24 24">
+        <path class="line" d="M2 12h3l2-6 3 12 3-15 3 15 2-6h4" />
+      </symbol>
+      <symbol id="i-amp" viewBox="0 0 24 24">
+        <rect class="line" x="2.5" y="5" width="19" height="14" rx="2" />
+        <path class="line" d="M2.5 10h19" />
+        <circle cx="7" cy="14.5" r="1.5" />
+        <circle cx="12" cy="14.5" r="1.5" />
+        <circle cx="17" cy="14.5" r="1.5" />
+      </symbol>
+      <symbol id="i-cab" viewBox="0 0 24 24">
+        <rect class="line" x="2.5" y="4" width="19" height="16" rx="2" />
+        <circle class="line" cx="8" cy="12" r="3" />
+        <circle class="line" cx="16" cy="12" r="3" />
+      </symbol>
+      <symbol id="i-delay" viewBox="0 0 24 24">
+        <circle cx="4.5" cy="12" r="2.5" />
+        <path
+          class="line"
+          d="M10 7a7 7 0 0 1 0 10M14.5 5a10 10 0 0 1 0 14M19 3a13 13 0 0 1 0 18"
+        />
+      </symbol>
+      <symbol id="i-room" viewBox="0 0 24 24">
+        <circle class="line" cx="12" cy="12" r="9.5" />
+        <circle class="line" cx="12" cy="12" r="5.5" />
+        <circle cx="12" cy="12" r="2" />
+      </symbol>
+    </svg>
     <main inert>
-      <aside>
-        <h2>
-          <span style="color: var(--a)">◢</span> STAGE <small> / LIVE</small>
-        </h2>
-        <input
-          type="search"
-          id="filterSongs"
-          placeholder="Search songs, bands, parts"
-          aria-label="Search library"
-        /><small id="noMatch" hidden>No matching songs</small>
-        <div id="list"></div>
-      </aside>
-      <article>
-        <div id="notice" role="status" hidden></div>
-        <header>
-          <select id="songs" aria-label="Song"></select>
-          <div id="titlebox">
-            <small id="by">STAGE</small>
-            <h1 id="name">Loading instruments…</h1>
-          </div>
-          <div class="row">
-            <input
-              type="file"
-              id="scoreFile"
-              accept=".gp,.gp3,.gp4,.gp5,.gpx"
-              hidden
-            /><button id="openScore">Open tab</button
-            ><button
-              id="drums"
-              title="Show drums and isolate the drum part"
-              hidden
-            >
-              Drums</button
-            ><select id="sound" aria-label="Sound">
-              <option>Simulation</option>
-              <option>Practice</option>
-              <option>Local recording</option></select
-            ><button id="feel" class="on" aria-pressed="true">Live tone</button
-            ><button id="help">About</button>
-          </div>
-        </header>
-        <div id="local" hidden>
-          <input type="file" id="file" accept="audio/*,video/mp4" /> Offset (s)
-          <input id="offset" type="number" step=".01" /><span id="msg"></span>
-        </div>
-        <div id="stage">
-          <canvas
-            id="roll"
-            hidden
-            aria-label="Band timeline, tap a part to follow it"
-          ></canvas>
-          <nav>
-            <div class="row">
-              <button id="wide" class="on">Full</button
-              ><button id="closeup">Frets</button><button id="pick">Pick</button
-              ><button id="band">Band</button>
+      <div id="unit">
+        <div id="face">
+          <div id="front">
+            <header>
+              <i class="screw"></i>
+              <strong id="brand">STAGE<i>/</i>LIVE</strong>
+              <nav id="decks" aria-label="Views">
+                <button data-to="practice" title="The neck and the tab ( 1 )">
+                  <svg class="ico"><use href="#i-practice" /></svg>Practice
+                </button>
+                <button
+                  data-to="training"
+                  title="Bends, vibrato and a tuner ( 2 )"
+                >
+                  <svg class="ico"><use href="#i-training" /></svg>Training
+                </button>
+                <button
+                  data-to="player"
+                  title="Watch the 3D guitarist play it ( 3 )"
+                >
+                  <svg class="ico"><use href="#i-player" /></svg>Player
+                </button>
+                <button data-to="studio" title="Amp, tone and room ( 4 )">
+                  <svg class="ico"><use href="#i-studio" /></svg>Studio
+                </button>
+                <button data-to="takes" title="Your recordings ( 5 )">
+                  <svg class="ico"><use href="#i-takes" /></svg>Takes
+                </button>
+              </nav>
+              <div id="tops">
+                <button id="songsBtn" title="Songs ( O )" aria-label="Songs">
+                  <svg class="ico"><use href="#i-songs" /></svg>
+                </button>
+                <button
+                  id="mic"
+                  title="Your guitar: audio interface or microphone"
+                  aria-label="Guitar input"
+                  aria-haspopup="dialog"
+                  aria-pressed="false"
+                >
+                  <svg class="ico"><use href="#i-mic" /></svg>
+                </button>
+                <button
+                  id="tilt"
+                  title="Tilt the panel"
+                  aria-label="Tilt the panel"
+                  aria-pressed="true"
+                >
+                  <svg class="ico"><use href="#i-cube" /></svg>
+                </button>
+                <button
+                  id="skin"
+                  title="Look: like hardware, or clean and flat ( D )"
+                  aria-label="Clean look"
+                  aria-pressed="false"
+                >
+                  <svg class="ico"><use href="#i-look" /></svg>
+                </button>
+                <button
+                  id="mute"
+                  title="Mute"
+                  aria-label="Mute"
+                  aria-pressed="false"
+                >
+                  <svg class="ico"><use href="#i-sound" /></svg>
+                </button>
+                <button
+                  id="more"
+                  title="More"
+                  aria-label="More"
+                  aria-haspopup="dialog"
+                >
+                  <svg class="ico"><use href="#i-more" /></svg>
+                </button>
+                <i class="grille"></i>
+              </div>
+              <i class="screw"></i>
+            </header>
+            <div id="notice" role="status" hidden></div>
+            <div id="strip">
+              <i class="screw"></i>
+              <h1>
+                <button id="titlebox" title="Choose another song ( O )">
+                  <span id="name">Loading instruments…</span
+                  ><small id="by">Stage Live</small>
+                </button>
+              </h1>
+              <div id="who">
+                <select id="follow" aria-label="Part"></select>
+                <button
+                  id="solo"
+                  title="Hear only this part, or bring back the band"
+                >
+                  Solo
+                </button>
+                <button id="tuneChip" aria-label="Tuning">
+                  <svg class="ico"><use href="#i-fork" /></svg><span></span>
+                </button>
+              </div>
+              <div id="phraseNav">
+                <button
+                  id="phrasePrev"
+                  title="Previous phrase ( , )"
+                  aria-label="Previous phrase"
+                >
+                  <svg class="ico"><use href="#i-prev" /></svg>
+                </button>
+                <button
+                  id="phraseBtn"
+                  title="Choose a phrase ( P )"
+                  aria-haspopup="dialog"
+                >
+                  <b id="phraseNo">ALL</b><span id="phraseName">Whole song</span
+                  ><svg class="ico"><use href="#i-down" /></svg>
+                </button>
+                <button
+                  id="phraseNext"
+                  title="Next phrase ( . )"
+                  aria-label="Next phrase"
+                >
+                  <svg class="ico"><use href="#i-next" /></svg>
+                </button>
+              </div>
+              <i class="screw"></i>
             </div>
-            <div class="row">
-              <button id="hands" class="on">Hands</button
-              ><button id="reset">Reset</button>
-            </div>
-          </nav>
-          <div id="techHand" hidden></div>
-          <div id="badge" hidden></div>
-          <div class="info">
-            <div class="row">
-              <select id="follow" aria-label="View instrument"></select
-              ><button
-                id="solo"
-                title="Isolate the selected instrument or bring back the band"
-              >
-                Solo</button
-              ><button id="mixer" aria-controls="panel" aria-expanded="false">
-                Mixer
-              </button>
-              <div id="quickWrap" hidden>
-                <input
-                  id="quick"
-                  type="range"
-                  aria-label="Volume"
-                  min="0"
-                  max="200"
-                  value="100"
-                /><button id="reading" title="Reset level to 100%">100%</button>
+            <div id="deck">
+              <div id="stage">
+                <canvas
+                  id="roll"
+                  hidden
+                  aria-label="Band timeline, tap a part to follow it"
+                ></canvas>
+                <canvas id="guide" aria-hidden="true"></canvas>
+                <div id="drillBar" data-in="training">
+                  <div class="segments" role="group" aria-label="What to train">
+                    <button data-drill="bend" class="on">Bend</button>
+                    <button data-drill="vibrato">Vibrato</button>
+                    <button data-drill="tune">Tuner</button>
+                  </div>
+                </div>
+                <div id="stageKeys">
+                  <p id="dots">
+                    <span class="live">Playing</span
+                    ><span class="held">Hold</span
+                    ><span class="next">Next</span>
+                  </p>
+                  <button
+                    id="flip"
+                    title="Turn the guitar so its strings run like the tab"
+                  >
+                    <svg class="ico"><use href="#i-flip" /></svg>Flip
+                  </button>
+                  <button id="whole" title="Show every fret">Whole neck</button>
+                </div>
+                <div id="views">
+                  <div class="row">
+                    <button
+                      id="split"
+                      title="The player and a close-up of the hand, side by side"
+                      hidden
+                    >
+                      Split</button
+                    ><button id="wide" class="on">Full</button
+                    ><button id="closeup">Frets</button
+                    ><button id="pick">Pick</button
+                    ><button
+                      id="behind"
+                      title="See the thumb and palm from behind"
+                    >
+                      Behind neck</button
+                    ><button id="eyes" title="See what the player sees">
+                      Player's eyes</button
+                    ><button id="band">Band</button>
+                  </div>
+                  <div class="row">
+                    <button id="xray" title="See the strings through the hand">
+                      See-through</button
+                    ><button
+                      id="look"
+                      class="on"
+                      title="Switch between the player and the robot hands"
+                    >
+                      Real player</button
+                    ><button id="hands" class="on">Hands</button
+                    ><button id="reset">Reset</button>
+                  </div>
+                </div>
+                <button
+                  id="angleBtn"
+                  title="Choose a view"
+                  aria-haspopup="dialog"
+                >
+                  <svg class="ico"><use href="#i-angle" /></svg><span></span
+                  ><svg class="ico"><use href="#i-down" /></svg>
+                </button>
+                <div id="viewTools">
+                  <div id="focus" hidden>
+                    <button
+                      id="focusHand"
+                      title="Best angle for what is being played ( F )"
+                    >
+                      Focus hand</button
+                    ><button id="focusBend" title="See the string being pushed">
+                      Bend</button
+                    ><button
+                      id="focusRun"
+                      title="See every fingertip in a fast run"
+                    >
+                      Fast run</button
+                    ><button id="focusChord" title="See each finger of a chord">
+                      Chord
+                    </button>
+                  </div>
+                  <button
+                    id="neckToggle"
+                    title="Show or hide the neck map ( N )"
+                    hidden
+                  >
+                    <svg class="ico"><use href="#i-neck" /></svg
+                    ><span>Neck map</span>
+                  </button>
+                </div>
+                <div
+                  id="neck"
+                  title="Click to switch between the hand's area and the whole neck"
+                  hidden
+                >
+                  <canvas
+                    id="neckMap"
+                    role="img"
+                    aria-label="Neck map, nut at the top and thickest string on the left"
+                  ></canvas>
+                </div>
+                <div id="techHand" hidden></div>
+                <div id="badge" hidden></div>
+                <span id="note"></span>
+              </div>
+              <div id="dialBox" data-in="training">
+                <canvas
+                  id="dial"
+                  role="img"
+                  aria-label="Pitch dial in cents"
+                ></canvas>
+                <i class="screw"></i><i class="screw"></i><i class="screw"></i
+                ><i class="screw"></i>
+              </div>
+              <div id="tubes" data-in="studio" aria-hidden="true">
+                <canvas id="glow"></canvas>
+              </div>
+              <div id="amp" data-in="studio">
+                <i class="screw"></i>
+                <div id="knobs"></div>
+                <button
+                  id="standby"
+                  role="switch"
+                  aria-checked="true"
+                  title="Turn the guitar amps on or off"
+                >
+                  <small>Standby</small><i></i>
+                </button>
+                <i class="screw"></i>
+              </div>
+              <div id="chain" data-in="studio">
+                <canvas id="levels" aria-hidden="true"></canvas>
+                <div id="links">
+                  <button data-link="drive" class="on" aria-pressed="true">
+                    <svg class="ico"><use href="#i-drive" /></svg>Drive
+                  </button>
+                  <button data-link="amp" class="on" aria-pressed="true">
+                    <svg class="ico"><use href="#i-amp" /></svg>Amp
+                  </button>
+                  <button data-link="cab" class="on" aria-pressed="true">
+                    <svg class="ico"><use href="#i-cab" /></svg>Cab
+                  </button>
+                  <button data-link="delay" class="on" aria-pressed="true">
+                    <svg class="ico"><use href="#i-delay" /></svg>Delay
+                  </button>
+                  <button data-link="room" class="on" aria-pressed="true">
+                    <svg class="ico"><use href="#i-room" /></svg>Reverb
+                  </button>
+                </div>
+              </div>
+              <div id="reels" data-in="takes" aria-hidden="true">
+                <canvas id="tape"></canvas>
+              </div>
+              <div id="vus" data-in="takes" aria-hidden="true">
+                <canvas id="vu"></canvas>
+              </div>
+              <div id="graphBox" class="glass" data-in="training takes">
+                <canvas
+                  id="graph"
+                  role="img"
+                  aria-label="Target pitch and your pitch"
+                ></canvas>
+              </div>
+              <div id="tunePanel" class="glass" data-in="training">
+                <div id="tuneHead">
+                  <b class="lamp" id="tuneName"></b>
+                  <span id="tuneWhy"></span>
+                  <select id="tuneKind" aria-label="Instrument">
+                    <option value="electric">Electric</option>
+                    <option value="acoustic">Acoustic</option>
+                    <option value="bass">Bass</option>
+                  </select>
+                  <select id="tuneRef" aria-label="Reference pitch"></select>
+                </div>
+                <div id="pegs" role="group" aria-label="Strings"></div>
+                <p id="tuneSays" role="status"></p>
+              </div>
+              <div id="screen" class="glass" data-in="practice player">
+                <div id="legend">
+                  <b class="lamp">Tablature</b>
+                  <div
+                    class="segments"
+                    id="liveMode"
+                    role="group"
+                    aria-label="Play it yourself"
+                  >
+                    <button data-live="off" class="on" aria-pressed="true">
+                      Listen
+                    </button>
+                    <button
+                      data-live="wait"
+                      aria-pressed="false"
+                      title="The tab waits for every note until you have played it ( W )"
+                    >
+                      Wait for me
+                    </button>
+                    <button
+                      data-live="along"
+                      aria-pressed="false"
+                      title="Play your part with the band and see what you hit ( A )"
+                    >
+                      Play along
+                    </button>
+                    <button
+                      data-live="coach"
+                      aria-pressed="false"
+                      title="Loops each phrase and speeds it up as you get it ( C )"
+                    >
+                      Coach
+                    </button>
+                  </div>
+                  <span class="line guide">Guide</span>
+                  <span class="line mine">Your take</span>
+                  <span id="says" role="status"></span>
+                  <button
+                    id="mutes"
+                    class="on"
+                    aria-pressed="true"
+                    title="Show muted strikes"
+                  >
+                    × Mutes
+                  </button>
+                  <button
+                    id="range"
+                    class="on"
+                    aria-pressed="true"
+                    title="Fit the phrase, or let the tab scroll"
+                  >
+                    [–] Range
+                  </button>
+                  <button id="zoomOut" aria-label="Show more" title="Show more">
+                    −
+                  </button>
+                  <button id="zoomIn" aria-label="Show less" title="Show less">
+                    +
+                  </button>
+                </div>
+                <div id="live" hidden>
+                  <b id="liveScore"></b>
+                  <canvas id="liveMeter" aria-hidden="true"></canvas>
+                  <span id="liveSteps" hidden></span>
+                  <p id="liveSays" role="status"></p>
+                  <span id="liveStreak"></span>
+                  <button id="liveDo" class="hot"></button>
+                  <button id="liveHear"></button>
+                  <button id="liveSkip" title="Go on to the next note ( → )">
+                    Skip
+                  </button>
+                  <button
+                    id="liveEnd"
+                    title="Back to listening"
+                    aria-label="Back to listening"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <canvas
+                  id="tab"
+                  aria-label="Tab of the chosen part. Click a note to go there, drag along the ruler to loop"
+                ></canvas>
+                <div id="coach" hidden>
+                  <p><b>Now</b> <span id="nowMove"></span></p>
+                  <p><b>Next</b> <span id="nextMove"></span></p>
+                </div>
+                <div id="timeline">
+                  <button
+                    id="restart"
+                    title="Start over"
+                    aria-label="Start over"
+                  >
+                    <svg class="ico"><use href="#i-back" /></svg>
+                  </button>
+                  <input
+                    id="seek"
+                    type="range"
+                    min="0"
+                    value="0"
+                    aria-label="Seek"
+                  />
+                  <select id="jump" aria-label="Go to a section"></select>
+                </div>
+              </div>
+              <div id="desk" data-in="practice player"></div>
+              <div id="keys">
+                <i class="screw"></i>
+                <div
+                  id="ab"
+                  data-in="takes"
+                  role="group"
+                  aria-label="Listen to"
+                >
+                  <b>A</b>
+                  <button
+                    id="abSwitch"
+                    role="switch"
+                    aria-checked="false"
+                    title="A is the guide, B is your take"
+                    disabled
+                  >
+                    <i></i>
+                  </button>
+                  <b>B</b>
+                </div>
+                <button
+                  id="prev"
+                  class="small"
+                  title="Previous note ( ← )"
+                  aria-label="Previous note"
+                >
+                  <svg class="ico"><use href="#i-back" /></svg>
+                </button>
+                <button
+                  id="play"
+                  class="hot"
+                  aria-label="Loading"
+                  data-state="wait"
+                  disabled
+                >
+                  <svg class="ico"><use href="#i-play" /></svg
+                  ><span id="count"></span>
+                </button>
+                <button
+                  id="next"
+                  class="small"
+                  title="Next note ( → )"
+                  aria-label="Next note"
+                >
+                  <svg class="ico"><use href="#i-fwd" /></svg>
+                </button>
+                <button
+                  id="tuneAuto"
+                  aria-pressed="true"
+                  title="Find the string you pluck by itself"
+                >
+                  Auto string
+                </button>
+                <button id="tuneBack" title="Go back and play">
+                  <span>Back to the song</span><span class="brief">Done</span>
+                </button>
+                <button
+                  id="record"
+                  title="Record yourself and get a score ( R )"
+                >
+                  <i class="dot"></i><span>Record</span>
+                </button>
+                <button
+                  id="loop"
+                  aria-pressed="false"
+                  title="Repeat this phrase ( L )"
+                >
+                  <svg class="ico"><use href="#i-loop" /></svg><span>Loop</span>
+                </button>
+                <i class="rule"></i>
+                <label class="knob" title="Speed"
+                  ><i></i
+                  ><input
+                    id="speed"
+                    type="range"
+                    min="0.2"
+                    max="1.2"
+                    step="0.05"
+                    value="1"
+                    aria-label="Speed"
+                /></label>
+                <div class="trio">
+                  <button id="slower" aria-label="Slower" title="Slower ( - )">
+                    −
+                  </button>
+                  <output id="speedText" for="speed">100%</output>
+                  <button id="faster" aria-label="Faster" title="Faster ( = )">
+                    +
+                  </button>
+                </div>
+                <div id="leds" data-in="training" aria-hidden="true"></div>
+                <i class="screw"></i>
+              </div>
+              <div id="foot">
+                <span id="time"></span><span id="meter"></span
+                ><span id="hint"></span>
+                <span id="quickWrap" hidden
+                  ><input
+                    id="quick"
+                    type="range"
+                    aria-label="Volume"
+                    min="0"
+                    max="200"
+                    value="100"
+                  /><button id="reading" title="Reset level to 100%">
+                    100%
+                  </button></span
+                >
+                <button id="scoresBtn" aria-controls="scores" hidden>
+                  Scores
+                </button>
+                <button id="mixer" aria-controls="panel" aria-expanded="false">
+                  <svg class="ico"><use href="#i-mixer" /></svg>Mixer
+                </button>
+                <button
+                  id="toolsBtn"
+                  aria-controls="tools"
+                  aria-expanded="false"
+                >
+                  <svg class="ico"><use href="#i-tools" /></svg>Tools
+                </button>
+                <button
+                  id="help"
+                  title="About Stage Live"
+                  aria-label="About Stage Live"
+                >
+                  <svg class="ico"><use href="#i-help" /></svg>
+                </button>
               </div>
             </div>
-            <span id="note"></span>
           </div>
-        </div>
-        <section>
-          <div id="panel" hidden>
-            <div class="split">
-              <b>Instrument levels</b>
+          <div id="below">
+            <section id="scores" class="glass" hidden>
+              <button class="done" data-ends="scoresBtn">Done</button>
+              <div class="split">
+                <h2>Section scores <small id="overall"></small></h2>
+                <button id="fixIt" class="hot"></button>
+              </div>
+              <p id="advice"></p>
+              <div id="cards"></div>
+            </section>
+            <section id="shelfOfTakes" class="glass" data-in="takes">
+              <div class="split">
+                <h2>Your takes <small id="takeCount"></small></h2>
+                <button
+                  id="demoTake"
+                  title="Hear and see how a scored take looks, without a guitar"
+                >
+                  Play a demo take
+                </button>
+              </div>
+              <div id="takeList"></div>
+            </section>
+            <section id="panel" class="well" hidden>
+              <div class="split">
+                <h2>Mixer</h2>
+                <div class="row">
+                  <button id="resetLevels">Reset all</button
+                  ><button id="doneLevels">Done</button>
+                </div>
+              </div>
+              <div id="mix" class="row"></div>
+              <div id="faders"></div>
+              <small id="mixHint"></small>
+            </section>
+            <section id="tools" class="well" hidden>
+              <button class="done" data-ends="toolsBtn">Done</button>
+              <div id="practice">
+                <h2>Loop and tempo</h2>
+                <div class="row">
+                  <select id="riffs" aria-label="Learn a riff"></select
+                  ><button id="loopA" title="Start the loop at this bar ( [ )">
+                    Loop from here</button
+                  ><button id="loopB" title="End the loop at this bar ( ] )">
+                    Loop to here</button
+                  ><button
+                    id="ramp"
+                    aria-pressed="false"
+                    title="Add 5% after each pass, up to full speed"
+                  >
+                    Speed up each pass</button
+                  ><button id="countIn" aria-pressed="false">Count-in</button
+                  ><button
+                    id="click"
+                    aria-pressed="false"
+                    title="Metronome ( M )"
+                  >
+                    Click</button
+                  ><button
+                    id="tapToggle"
+                    title="Tap the rhythm and see how close you are"
+                  >
+                    Tap along
+                  </button>
+                </div>
+                <div id="bars" class="row"></div>
+              </div>
+              <div id="tapRow" hidden class="row">
+                <button id="tapPad">Tap · T</button><span id="tapStat"></span
+                ><button id="tapClear">Clear</button>
+              </div>
+              <div id="techrow">
+                <h2>Technique</h2>
+                <div class="row">
+                  <select id="tech" aria-label="Find a technique"></select
+                  ><button id="another">Next one</button
+                  ><button id="plain" class="on">Expression on</button
+                  ><button id="fingerGuide" class="on">Fingering</button
+                  ><button id="noteEdit">Note lab</button
+                  ><button id="jam">Jam</button>
+                </div>
+              </div>
+              <div id="notePanel" hidden>
+                <div class="split">
+                  <b>Note lab</b
+                  ><small>Pick a note on the tab or step with ← →</small
+                  ><button id="noteDone">Done</button>
+                </div>
+                <div id="noteTools" class="row">
+                  <select id="chosenNote" aria-label="Choose string"></select
+                  ><span id="noteValue"></span><button id="pitchDn">−1</button
+                  ><button id="pitchUp">+1</button
+                  ><button id="noteShort">Shorter</button
+                  ><button id="noteLong">Longer</button
+                  ><button id="hearNote">Hear note</button
+                  ><button id="noteUndo">Restore</button>
+                </div>
+                <small id="deadText" hidden
+                  >Muted strike. Choose a pitched note.</small
+                >
+              </div>
+              <div id="pads" class="row" hidden>
+                <div id="padkeys" class="row"></div>
+                <button id="pinch" class="on">Pinch</button
+                ><button id="vib">Vibrato</button
+                ><small
+                  >Hold a pad and drag up to bend or down to dive. Keys A to J
+                  and the arrows work too.</small
+                >
+              </div>
+              <div id="drill" hidden>
+                <h2>Drums</h2>
+                <div class="row">
+                  <select id="fills" aria-label="Find drum passages"></select>
+                  <div id="stems" class="row"></div>
+                </div>
+              </div>
+              <h2>Sound</h2>
               <div class="row">
-                <button id="resetLevels">Reset all</button
-                ><button id="doneLevels">Done</button>
+                <select id="sound" aria-label="Sound">
+                  <option>Simulation</option>
+                  <option>Practice</option>
+                  <option>Local recording</option></select
+                ><button id="feel" class="on" aria-pressed="true">
+                  Live tone</button
+                ><button
+                  id="drums"
+                  title="Show drums and isolate the drum part"
+                  hidden
+                >
+                  Drums</button
+                ><label class="row" title="How hard the amp is pushed"
+                  >Drive
+                  <input id="drive" type="range" value="47" aria-label="Drive"
+                /></label>
               </div>
-            </div>
-            <div id="faders"></div>
-            <small id="mixHint"></small>
+              <div id="local" class="row" hidden>
+                <input
+                  type="file"
+                  id="file"
+                  accept="audio/*,video/mp4,application/octet-stream"
+                />
+                Offset (s) <input id="offset" type="number" step=".01" /><span
+                  id="msg"
+                ></span>
+                <label
+                  >Bar <input id="syncBar" type="number" min="1" value="1"
+                /></label>
+                <button id="syncHere">Starts now</button>
+                <button id="syncClear" hidden>Clear sync</button>
+                <small id="syncInfo"></small>
+              </div>
+            </section>
           </div>
-          <div class="row" id="drill" hidden>
-            <select id="fills" aria-label="Find drum passages"></select>
-            <div id="stems" class="row"></div>
-          </div>
-          <div id="techrow" class="row">
-            <select id="tech" aria-label="Find a technique"></select
-            ><button id="another">Next ↗</button
-            ><button id="plain" class="on">Expression on</button
-            ><button id="jam">Jam</button><button id="noteEdit">Note lab</button
-            ><button id="fingerGuide" class="on">Fingering</button>
-          </div>
-          <div id="notePanel" hidden>
-            <div class="split">
-              <b>Note lab</b
-              ><small>Pick a note on the tab or step with ◀ ▶</small
-              ><button id="noteDone">Done</button>
-            </div>
-            <div id="noteTools" class="row">
-              <select id="chosenNote" aria-label="Choose string"></select
-              ><span id="noteValue"></span><button id="pitchDn">−1</button
-              ><button id="pitchUp">+1</button
-              ><button id="noteShort">Shorter</button
-              ><button id="noteLong">Longer</button
-              ><button id="hearNote">Hear note</button
-              ><button id="noteUndo">Restore</button>
-            </div>
-            <small id="deadText" hidden
-              >Muted strike. Choose a pitched note.</small
-            >
-          </div>
-          <div id="pads" class="row" hidden>
-            <div id="padkeys" class="row"></div>
-            <button id="pinch" class="on">Pinch</button
-            ><button id="vib">Vibrato</button
-            ><small
-              >Hold a pad and drag ↑ bend / ↓ dive · or use keys + arrows</small
-            >
-          </div>
-          <div id="mix" class="row"></div>
-          <div class="split">
-            <div class="row">
-              <button id="play" disabled>Loading…</button
-              ><button id="prev" title="Previous note">|◀</button
-              ><button id="next" title="Next note">▶|</button>
-              <select id="speed" aria-label="Speed">
-                <option value=".25">0.25×</option>
-                <option value=".5">0.5×</option>
-                <option value=".75">0.75×</option>
-                <option value="1" selected>1×</option>
-              </select>
-              <button id="loop">Loop bar</button
-              ><button id="tapToggle">Tap along</button
-              ><small id="time"></small>
-            </div>
-            <label class="row"
-              ><small>DRIVE</small
-              ><input id="drive" type="range" value="47" aria-label="Drive"
-            /></label>
-          </div>
-          <div class="row" id="timeline">
-            <button id="restart" title="Start over">↺</button
-            ><select id="jump" aria-label="Passage"></select
-            ><input
-              id="seek"
-              type="range"
-              min="0"
-              value="0"
-              aria-label="Seek"
-            /><small id="meter"></small>
-          </div>
-          <div id="tapRow" hidden class="row">
-            <button id="tapPad">Tap • T</button><span id="tapStat"></span
-            ><button id="tapClear">Clear</button>
-          </div>
-          <div id="bars"></div>
-          <canvas id="tab" aria-label="Part timeline"></canvas>
-        </section>
-        <footer>
-          <span id="status"></span
-          ><button id="agent" type="button">Use with AI</button
-          ><span class="hint">DRAG TO ORBIT · SCROLL TO ZOOM</span
-          ><a
-            href="https://github.com/Cube3868/stage-live"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-        </footer>
-      </article>
+        </div>
+        <div id="lip" aria-hidden="true">
+          <i class="screw"></i><b>STAGE/LIVE</b><i class="vent"></i
+          ><small>Stereo out</small><i class="jack"></i><i class="jack"></i
+          ><i class="vent"></i><small>Guitar in</small><i class="jack"></i
+          ><i class="screw"></i>
+        </div>
+      </div>
+      <div id="veil"></div>
+      <div id="fold" title="Drag me onto the fold"><i></i></div>
     </main>
+    <dialog id="menu" class="dark" aria-label="More">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2>More</h2>
+      <div id="menuKeys"></div>
+    </dialog>
+    <dialog id="angles" class="dark" aria-labelledby="anglesTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="anglesTitle">Choose a view</h2>
+    </dialog>
+    <dialog id="library" class="dark" aria-labelledby="libraryTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="libraryTitle">Songs</h2>
+      <input
+        type="search"
+        id="filterSongs"
+        placeholder="Search songs, bands, parts"
+        aria-label="Search library"
+      />
+      <small id="noMatch" hidden>No matching songs</small>
+      <div id="list"></div>
+      <select id="songs" aria-label="Song"></select>
+      <div class="row">
+        <!-- An iPhone knows no ending but .txt here. The last one of these
+             stands for any file, or it would offer no Guitar Pro files. -->
+        <input
+          type="file"
+          id="scoreFile"
+          accept=".gp,.gp3,.gp4,.gp5,.gpx,.txt,.tab,application/octet-stream"
+          multiple
+          hidden
+        />
+        <button
+          id="openScore"
+          class="hot"
+          title="Choose one tab or a whole pile, or drop them on the page"
+        >
+          Open tabs
+        </button>
+        <button id="pasteTab">Paste tab</button>
+        <button id="forget" title="Take this song out of your library" hidden>
+          Remove
+        </button>
+        <button id="agent" type="button">Use with AI</button>
+      </div>
+      <small id="status"></small>
+    </dialog>
+    <dialog id="phrases" class="dark" aria-labelledby="phrasesTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="phrasesTitle">Choose a phrase</h2>
+      <div id="phraseList"></div>
+    </dialog>
+    <dialog id="inputBox" class="dark" aria-labelledby="inputTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="inputTitle">Your guitar</h2>
+      <div id="inputMore">
+        <label class="field"
+          ><span>Input</span
+          ><select id="inputDevice"></select
+        ></label>
+        <div class="field">
+          <span>It is</span>
+          <div class="segments" id="inputKind" role="group" aria-label="Kind">
+            <button data-kind="cable">A guitar cable</button
+            ><button data-kind="room">A microphone</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Channel</span>
+          <div
+            class="segments"
+            id="inputLane"
+            role="group"
+            aria-label="Channel"
+          >
+            <button data-lane="-1">Auto</button><button data-lane="0">1</button
+            ><button data-lane="1">2</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Level</span>
+          <div id="inputLevel" aria-hidden="true"><i></i></div>
+          <output id="inputNote"></output>
+        </div>
+        <p id="inputSays" role="status"></p>
+        <div class="field">
+          <span>Hear it</span>
+          <button id="monitor" aria-pressed="false">Through the amp</button
+          ><input
+            id="monitorLevel"
+            type="range"
+            min="6"
+            max="160"
+            aria-label="Volume of your guitar"
+          />
+        </div>
+        <p><small id="monitorNote"></small></p>
+        <div class="field">
+          <span>Band</span>
+          <button
+            id="phones"
+            aria-pressed="false"
+            title="With headphones on, the band plays while you record"
+          >
+            I wear headphones
+          </button>
+        </div>
+        <div class="field">
+          <span>Timing</span>
+          <button
+            id="timing"
+            title="Finds out how long your notes take to get here, so that early and late are exact"
+          >
+            Check with 8 plucks</button
+          ><small id="timingSays" role="status"></small>
+        </div>
+      </div>
+      <button id="inputOff" class="hot">Turn on</button>
+    </dialog>
     <dialog id="handoff" aria-labelledby="handoffTitle">
-      <form method="dialog"><button style="float: right">Close</button></form>
+      <form method="dialog"><button class="shut">Close</button></form>
       <h2 id="handoffTitle">Give Stage to your agent</h2>
       <p>
         Copy this into your coding agent. It can build the player and add a
@@ -1085,7 +1061,7 @@
         aria-label="Prompt for your agent"
       >
 Set up Stage Live from https://github.com/Cube3868/stage-live. Read AGENTS.md, run the tests, and open the offline player with all four starter songs. Ask me which Guitar Pro files to add. Keep my files and personalized build local.</textarea>
-      <button id="copyPrompt" class="on">Copy prompt</button>
+      <button id="copyPrompt" class="hot">Copy prompt</button>
       <a
         href="https://github.com/Cube3868/stage-live/blob/main/AGENTS.md"
         target="_blank"
@@ -1093,69 +1069,126 @@ Set up Stage Live from https://github.com/Cube3868/stage-live. Read AGENTS.md, r
         >Agent guide</a
       >
     </dialog>
-    <dialog id="about">
-      <form method="dialog"><button style="float: right">Close</button></form>
-      <h2>Stage Live</h2>
+    <dialog id="paste" aria-labelledby="pasteTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="pasteTitle">Paste a text tab</h2>
       <p>
-        Open tab reads Guitar Pro files (.gp3, .gp4, .gp5, .gpx, .gp). Drag and
-        drop also works. To play your own audio with the chart, switch
-        Simulation to Local recording.
+        Four to seven lines per system. Bends (7b9), releases (r), hammer-ons,
+        pull-offs, slides, vibrato (~), taps (t), harmonics (&lt;12&gt;) and PM
+        are read. Add Tempo: 120 at the top. Letters above the notes (w h q e s
+        t) set the rhythm, otherwise spacing does.
       </p>
-      <p>
-        Note lab pauses playback. Select a guitar or bass mark on the tab,
-        choose a string in a chord, then adjust the pitch or length. Changes
-        save in your browser when local storage is available. Restore returns
-        one note to its chart setting. Your audio files are unaffected.
-      </p>
-      <p>
-        Band shows every part in sync. Tap a label to follow that part or a note
-        to seek. Full returns to the 3D view. Tap along locks onto the selected
-        instrument. Hit T or the pad in time with the moving notes. Scoring
-        measures the accuracy of your taps, and skipped notes do not count as
-        misses.
-      </p>
-      <p>
-        Live tone uses alternate pick attacks, velocity layers, string damping,
-        amp and room processing. Click it to compare Classic tone. Fingering
-        shows an estimated finger number followed by its fret. 1 is index, 2
-        middle, 3 ring and 4 pinky. A barre holds more than one string. Pick
-        direction and plucking hand motions are inferred when absent from the
-        chart. In Jambi, overlapping bass voices and wide jumps use equivalent
-        frets on the D string to keep both pitches playable.
-      </p>
+      <textarea id="pasteText" spellcheck="false" aria-label="Text tab">
+Title: Bend workout
+Tempo: 80
+
+e|-----------------|-----------------|
+B|-----8b10r8-5----|-----------5h8~--|
+G|-5h7----------7--|-7b9---7p5-------|
+D|-----------------|-----------------|
+A|-----------------|-----------------|
+E|-----------------|-----------------|</textarea>
+      <button id="pasteGo" class="hot">Open this tab</button>
+    </dialog>
+    <dialog id="about" aria-labelledby="aboutTitle">
+      <form method="dialog"><button class="shut">Close</button></form>
+      <h2 id="aboutTitle">Stage Live</h2>
       <p id="description"></p>
+      <h3>Five views</h3>
       <p>
-        The instrument menu changes the view. Tap a channel below the stage to
-        mute or restore it. Solo follows the selected part. Mixer controls each
-        part from 0 to 200% and remembers your settings for this song in this
-        browser when local storage is available. Select an instrument for a
-        quick volume slider beside Solo. Tap its percentage to restore the
-        original level. Practice isolates it with the amp bypassed. Local
-        recording plays your own file instead of the mix. Use the offset to
-        match its start. It stays on your device.
+        <b>Practice</b> shows the neck and the tab. The orange button picks a
+        phrase and Loop repeats it. The number in each dot is the finger to use:
+        orange dots sound now, brown ones stay down with the rest of the chord,
+        and hollow ones come next. <b>Training</b> drills one bend or vibrato at
+        a time against a pitch dial and has a tuner. <b>Player</b> is the 3D
+        guitarist, with close-ups of the fretting hand, the pick, the thumb and
+        the band. <b>Studio</b> sets the amp. <b>Takes</b> keeps what you
+        record.
       </p>
+      <h3>Two looks</h3>
       <p>
-        Drums follows the main drum part and solos it in Simulation. Choose a
-        kit section to isolate its hits. Hands isolates stick strokes. Feet
-        isolates the kick and pedal hi-hat. All kit restores the kit, then Solo
-        brings the band back. Switch to guitar or bass to see the technique and
-        Jam controls. The passage finder ranks bars by hit counts. Brighter,
-        larger marks indicate accents. L and R are estimated sticking, K means
-        kick and H means hat pedal. Kit layout and samples are illustrative.
+        The half circle at the top switches between a machine of metal, valves
+        and tape, and a flat, dark page that fills the window. On a phone it is
+        called Clean look, behind the three dots. Everything works the same in
+        both.
       </p>
+      <h3>Phones and foldables</h3>
       <p>
-        Find a technique jumps to a marked note. Use Next to see another.
-        Expression switches off the additional articulations. Jam lets you hold
-        a pad or its key and change pitch. Choose Pinch or Vibrato before
-        playing. The simulation estimates harmonic overtones and preserves half
-        frets at 50 cents. Local recording plays one mixed file and cannot
-        isolate instruments or apply articulations to it.
+        One finger turns the guitarist, two zoom and move the picture, and two
+        taps put it back. On the tab, two fingers stretch it and one pulls it
+        along. A foldable can stand half folded on the table, or open like a
+        book: then you read on one half and press on the other. If the page does
+        not notice by itself, choose <b>Half folded</b> behind the three dots
+        and drag the line onto the fold. From a web address, <b>Share</b> and
+        <b>Add to Home Screen</b> open it on the whole screen, also without a
+        network.
       </p>
+      <h3>Tuning</h3>
       <p>
-        Click a bar or a mark on the timeline to seek. Space toggles playback
-        and the arrow keys step through attacks. Drag to rotate, shift-drag to
-        pan, and scroll to zoom. Half frets are quarter tones. × indicates a
-        muted hit.
+        The fork beside the part shows the tuning it needs. It turns orange when
+        your guitar was last tuned another way. Press it to open the tuner for
+        exactly that tuning: it finds the string you pluck and shows which way
+        to turn which peg. Tap a string to hear how it should sound. It works
+        for electric, acoustic and bass, with a list of other tunings.
+      </p>
+      <h3>Your guitar</h3>
+      <p>
+        The microphone key opens your input. An audio interface with a cable is
+        best: nothing else is heard, so the band can keep playing. A microphone
+        works too, and with headphones on, the band can play as well.
+      </p>
+      <h3>Playing it yourself</h3>
+      <p>
+        The switch above the tab decides what the page does while you play.
+        <b>Wait for me</b> holds the tab at every note until you have played it,
+        and says what was wrong: which fret, which string, how far a bend was
+        off. <b>Play along</b> leaves your part to you and colors every note:
+        green when it was right, yellow when it was early or late, red when it
+        was missed. <b>Coach</b> loops one phrase after the other, faster every
+        time you get it right, slower when it does not work yet, without a hand
+        on the mouse. The line under the seek bar and the lamps in the list of
+        phrases show what you can already play. Single notes are told most
+        surely. In chords, strings that only double another one cannot be told
+        apart.
+      </p>
+      <h3>Recording and scores</h3>
+      <p>
+        Record counts you in, plays the phrase once and compares your pitch,
+        bends, vibrato and timing with the tab. Through a microphone only the
+        click is heard, so the speakers do not end up in your take. Single notes
+        are measured most exactly. Chords are checked for the right notes.
+        Scores and advice are estimates. Your recordings stay in this browser
+        and are never uploaded. Safari does not give files opened from disk a
+        microphone, so record in Chrome or Edge.
+      </p>
+      <h3>Your songs</h3>
+      <p>
+        Open tabs reads Guitar Pro files (.gp3, .gp4, .gp5, .gpx, .gp) and text
+        tabs. Choose or drop as many as you like. They stay in this browser
+        until you press Remove. To play your own audio with the chart, choose
+        Local recording in Tools, then use the offset or sync points to line it
+        up.
+      </p>
+      <h3>Shortcuts</h3>
+      <p id="shortcuts">
+        <kbd>Space</kbd> play <kbd>←</kbd> <kbd>→</kbd> step through notes
+        <kbd>,</kbd> <kbd>.</kbd> change phrase <kbd>L</kbd> loop <kbd>-</kbd>
+        <kbd>=</kbd> speed <kbd>W</kbd> wait for me <kbd>A</kbd> play along
+        <kbd>C</kbd> coach <kbd>R</kbd> record <kbd>M</kbd> click
+        <kbd>T</kbd> tuner <kbd>1</kbd> to <kbd>5</kbd> views <kbd>O</kbd> songs
+        <kbd>P</kbd> phrases <kbd>F</kbd> focus the hand <kbd>N</kbd> neck map
+        <kbd>D</kbd> look <kbd>[</kbd> <kbd>]</kbd> loop from or to this bar
+      </p>
+      <h3>Details</h3>
+      <p>
+        Drag along the ruler of the tab to loop any stretch. In the Player view,
+        drag to rotate, shift-drag to pan and scroll to zoom. 1 is the index
+        finger, 2 middle, 3 ring and 4 pinky. Fingering, pick direction and drum
+        sticking are worked out by the player when the tab does not give them.
+        Note lab changes the pitch or length of single notes and saves that in
+        your browser. Expression switches the bends, slides and vibrato of the
+        simulation off. Jam plays notes from your keyboard. Half frets are
+        quarter tones.
       </p>
       <p>
         Stage Live is MIT licensed. Score import uses
@@ -1163,9 +1196,13 @@ Set up Stage Live from https://github.com/Cube3868/stage-live. Read AGENTS.md, r
           href="https://github.com/CoderLine/alphaTab/tree/9f1aa10460df1b326123d28a2222f7b20d081e61"
           >alphaTab 1.9.0</a
         >
-        (MPL 2.0). Original demos by Cube3868. Charts opened with Open tab stay
-        on this device and clear on reload. Only mix settings and note
-        adjustments are saved locally.
+        (MPL 2.0). Original demos by Cube3868. Source on
+        <a
+          href="https://github.com/Cube3868/stage-live"
+          target="_blank"
+          rel="noopener"
+          >GitHub</a
+        >.
       </p>
       <h3>Samples</h3>
       <p>
