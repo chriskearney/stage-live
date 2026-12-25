@@ -1,6 +1,7 @@
 // The web site of `npm run site`, as a phone keeps it on the Home Screen. Only
 // this computer can reach the server, and it is gone after a few seconds.
-import { chromium } from "playwright-core";
+// BROWSER=webkit runs it in the engine of Safari.
+import { chromium, webkit } from "playwright-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -21,19 +22,28 @@ const server = createServer((request, answer) => {
       body = String(body).replace(/stage-live-\w+/, "stage-live-" + edition);
     if (edition && name === "index.html")
       body = String(body).replace("<html", `<html data-edition="${edition}"`);
-    answer.writeHead(200, { "content-type": TYPES[name.split(".").pop()] });
+    // GitHub Pages lets a browser keep every answer for ten minutes, too.
+    answer.writeHead(200, {
+      "content-type": TYPES[name.split(".").pop()],
+      "cache-control": "max-age=600",
+    });
     answer.end(body);
   } catch {
     answer.writeHead(404).end();
   }
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const chrome = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || "chrome",
-  args: ["--enable-unsafe-swiftshader"],
-});
+const safari = process.env.BROWSER === "webkit";
+const browser = await (safari ? webkit : chromium).launch(
+  safari
+    ? {}
+    : {
+        channel: process.env.BROWSER_CHANNEL || "chrome",
+        args: ["--enable-unsafe-swiftshader"],
+      },
+);
 try {
-  const page = await chrome.newPage({ viewport: { width: 382, height: 580 } }),
+  const page = await browser.newPage({ viewport: { width: 382, height: 580 } }),
     errors = [],
     ready = () =>
       page.waitForFunction(() => window.humanStage, null, { timeout: 30000 });
@@ -94,6 +104,6 @@ try {
   assert.deepEqual(errors, []);
   console.log("The site installs, updates and works without a network.");
 } finally {
-  await chrome.close();
+  await browser.close();
   server.close();
 }

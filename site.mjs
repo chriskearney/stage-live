@@ -27,8 +27,11 @@ const page = process.argv[2] || "dist/Stage-Live.html",
   ),
   mark = createHash("sha256").update(html).update(manifest).digest("hex"),
   // Kept whole on the device. A new build replaces it the next time it opens.
+  // It asks for its files by an address of its own, or a browser or a host
+  // that keeps answers for a while would hand it the page of the last build.
   worker = `const kept="stage-live-${mark.slice(0, 12)}"
-addEventListener("install",(e)=>e.waitUntil(caches.open(kept).then((c)=>c.addAll(${JSON.stringify(["./", "app.webmanifest", ...icons])})).then(()=>skipWaiting())))
+const keep=async(name)=>{const answer=await fetch(name+"?"+kept,{cache:"reload"});if(!answer.ok)throw Error(name+" "+answer.status);await(await caches.open(kept)).put(name,answer)}
+addEventListener("install",(e)=>e.waitUntil(Promise.all(${JSON.stringify(["./", "app.webmanifest", ...icons])}.map(keep)).then(()=>skipWaiting())))
 addEventListener("activate",(e)=>e.waitUntil(caches.keys().then((all)=>Promise.all(all.filter((n)=>n.startsWith("stage-live-")&&n!==kept).map((n)=>caches.delete(n)))).then(()=>clients.claim())))
 addEventListener("fetch",(e)=>{if(e.request.method==="GET")e.respondWith(caches.match(e.request.mode==="navigate"?"./":e.request).then((hit)=>hit||fetch(e.request)))})
 `;
