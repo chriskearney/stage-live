@@ -211,6 +211,24 @@ export function fingerTimeline(events, ringFor, x) {
     }
     live.push(n);
   }
+  // A finger that slides in from nowhere starts beside the others that are down
+  // by then, not on their far side: from how many frets away.
+  for (const c of order) {
+    const way = c.lead[5]?.s;
+    if (!(way < 0)) continue;
+    const near = order
+      .filter(
+        (o) =>
+          o.down < c.down + 60 &&
+          o.up > c.down + 20 &&
+          o.lead[5]?.s !== way &&
+          (way === -1 ? o.finger < c.finger : o.finger > c.finger),
+      )
+      .map(
+        (o) => Math.abs(c.fret - o.fret) - 0.6 * Math.abs(c.finger - o.finger),
+      );
+    c.run = Math.max(0, Math.min(3, ...near));
+  }
   // Bends borrow the free fingers behind the bending one.
   for (const lane of lanes)
     for (const c of lane)

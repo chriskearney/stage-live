@@ -41,7 +41,7 @@ export class Fretting {
   // hand: its anatomy (hand.js), arm: where the shoulder is and how long the
   // bones are, motion(note, 0..1): how far the note is bent and has slid
   constructor(hand, neck, wood, arm, motion) {
-    Object.assign(this, { hand, neck, wood, motion });
+    Object.assign(this, { hand, neck, wood, arm, motion });
     this.solver = new GripSolver(hand, neck, wood, arm);
     // a second one works ahead, a little at a time
     this.ahead = new GripSolver(hand, neck, wood, arm);
@@ -159,7 +159,7 @@ export class Fretting {
         go =
           e[5]?.s < 0
             ? // into a short note from nearer by: it gets there in a third of it
-              s * min(1, e[1] / 330)
+              s * min(1, e[1] / 330, own.run / 3)
             : d == null
               ? max(s, 1 - (own.least ?? 1))
               : d
@@ -412,7 +412,8 @@ export class Fretting {
     }
     k.pose = pose;
   }
-  // The hand of key k at one instant: part of the way up a bend, or along a slide
+  // The hand of key k at one instant: part of the way up a bend, or along a
+  // slide. `down`: its fingers on their strings, `free`: the same in the air
   #held(k, t) {
     const a = this.#key(k),
       b = k.bent,
@@ -421,7 +422,7 @@ export class Fretting {
         q: a.q.clone(),
         thumb: a.thumb,
         free: this.#ready(a, k.act),
-        dip: a.ang.map((o) => o.t3),
+        down: a.ang,
       };
     if (b) {
       const u = clamp(
@@ -434,7 +435,7 @@ export class Fretting {
       out.q.slerp(b.q, u);
       out.thumb = a.thumb.map((o, i) => mix(o, b.thumb[i], u));
       out.free = out.free.map((o, f) => blend(o, free[f], u));
-      out.dip = out.dip.map((o, f) => mix(o, b.ang[f].t3, u));
+      out.down = a.ang.map((o, f) => blend(o, b.ang[f], u));
     }
     for (const c of k.act)
       if (c && !c.helps) {
@@ -492,7 +493,7 @@ export class Fretting {
       out.p.lerp(B.p, w);
       out.q.slerp(B.q, w);
       out.free = A.free.map((o, f) => blend(o, B.free[f], w));
-      out.dip = A.dip.map((o, f) => mix(o, B.dip[f], w));
+      out.down = A.down.map((o, f) => blend(o, B.down[f], w));
       out.thumb = A.thumb.map((o, f) => mix(o, B.thumb[f], w));
     }
     return out;
@@ -525,7 +526,7 @@ export class Fretting {
       o.p.lerp(s.p, k);
       o.q.slerp(s.q, k);
       o.free = o.free.map((a, f) => blend(a, s.free[f], k));
-      o.dip = o.dip.map((a, f) => mix(a, s.dip[f], k));
+      o.down = o.down.map((a, f) => blend(a, s.down[f], k));
       o.thumb = o.thumb.map((a, f) => mix(a, s.thumb[f], k));
     }
     return o;
@@ -548,8 +549,9 @@ export class Fretting {
   #press(c, t, way) {
     const f = c.finger,
       at = this.touch(c, t),
-      bring = (t3) => this.#bring(f, at, way, t3, way.free[f].phi);
-    let o = bring(way.dip[f]);
+      own = way.down[f],
+      bring = (t3) => this.#bring(f, at, way, t3, own.phi);
+    let o = bring(own.t3);
     // Too far or too near: its last joint straightens or curls as well.
     if (!c.barre && o.far > 1e-4)
       o = bring(mix(o.t3, min(o.t3, -0.05), smooth(o.far / 0.002)));
@@ -620,11 +622,20 @@ export class Fretting {
   // Its posture as it lands (or leaves), `off` ms away from that: as it will be
   // in the hand's place then, and right at the string exactly on it
   #near(c, when, off, way) {
-    const land = when === c.down ? "lands" : "lifts",
-      then = (c[land] ??= this.#press(c, when, this.#hand(when)));
-    return off > 24
-      ? then
-      : blend(this.#press(c, when, way), then, smooth(off / 24));
+    const press = (way) => this.#off(c, when, this.#press(c, when, way), way),
+      land = when === c.down ? "lands" : "lifts",
+      then = (c[land] ??= press(this.#hand(when)));
+    return off > 24 ? then : blend(press(way), then, smooth(off / 24));
+  }
+  // The hand may already be on its way to the next hold. Before the last finger
+  // lies down flat over the edge of the neck to stay where it is, it lets go.
+  #off(c, t, o, way) {
+    if (!c.ease || c.helps || c.barre || o.t2 > 0) return o;
+    const late = 1 - smooth((c.up - t) / c.ease);
+    return {
+      ...o,
+      ...blend(o, way.free[c.finger], late * smooth(-o.t2 / 0.17)),
+    };
   }
   // Where the tip of finger f is for its angles
   #tip(f, ang, { p, q }) {
@@ -726,7 +737,7 @@ export class Fretting {
     const { ang: held, err } = this.#keep(way, on, t, 3),
       free = [0, 0, 0, 0];
     on.forEach((c, f) => {
-      if (c) return;
+      if (c) return (held[f] = this.#off(c, t, held[f], way));
       const lane = this.line.lanes[f],
         j = lastIndex(lane, t, (c) => c.down),
         was = lane[j],
@@ -755,7 +766,7 @@ export class Fretting {
     });
     // While the hand moves on and its strings hold some fingers back, those
     // between them stay with them.
-    const lag = held.map((o, f) => (o.phi - way.free[f].phi) * (1 - free[f]));
+    const lag = held.map((o, f) => (o.phi - way.down[f].phi) * (1 - free[f]));
     free.forEach((v, f) => {
       if (!v) return;
       let sum = 0,
@@ -826,34 +837,47 @@ export class Fretting {
     way.q.copy(best.o.q);
     return best;
   }
-  // The thumb goes along with the hand, and its ball stays on the wood.
+  // The thumb goes along with the hand. Its ball stays on the wood, and none of
+  // it goes through.
   #thumb({ p, q, thumb }) {
     const { hand, wood } = this,
-      tip = hand
-        .thumbAt(thumb, hand.thumb.S)
-        .sub(hand.W0)
-        .applyQuaternion(q)
-        .add(p),
+      place = (v) => v.sub(hand.W0).applyQuaternion(q).add(p),
+      tip = place(hand.thumbAt(thumb, hand.thumb.S)),
       from = tip.clone(),
-      room = (x, y, z) => wood.gap(tip.x + x, tip.y + y, tip.z + z),
-      e = 0.0004;
+      e = 0.0004,
+      // which way is out of the wood at a point
+      out = ({ x, y, z }) =>
+        new V(
+          wood.gap(x + e, y, z) - wood.gap(x - e, y, z),
+          wood.gap(x, y + e, z) - wood.gap(x, y - e, z),
+          wood.gap(x, y, z + e) - wood.gap(x, y, z - e),
+        ).normalize(),
+      reach = () =>
+        hand.thumbIK(
+          tip.clone().sub(p).applyQuaternion(back).add(hand.W0),
+          { q: [...thumb], rest: thumb },
+          hand.thumb.S,
+        ),
+      back = q.clone().invert();
     for (let k = 0; k < 4; k++) {
-      const gap = room(0, 0, 0) - hand.thumb.r + 0.0006;
+      const gap = wood.gap(...tip) - hand.thumb.r + 0.0006;
       if (abs(gap) < 5e-5) break;
-      const out = new V(
-        room(e, 0, 0) - room(-e, 0, 0),
-        room(0, e, 0) - room(0, -e, 0),
-        room(0, 0, e) - room(0, 0, -e),
-      );
-      if (out.length() < 1e-9) break;
-      tip.addScaledVector(out.normalize(), -min(gap, 0.004));
+      tip.addScaledVector(out(tip), -min(gap, 0.004));
     }
     // Only a small correction: round a corner of the body it has no say.
     tip.lerp(from, smooth((tip.distanceTo(from) - 0.012) / 0.012));
-    return hand.thumbIK(
-      tip.sub(p).applyQuaternion(q.clone().invert()).add(hand.W0),
-      { q: [...thumb], rest: thumb },
-      hand.thumb.S,
-    );
+    let o = reach();
+    for (let k = 0; k < 4; k++) {
+      let deep = 0.0004,
+        at = null;
+      for (const [v, fat] of hand.thumbSkin(o.q)) {
+        const d = fat - wood.gap(...place(v));
+        if (d > deep) ((deep = d), (at = v));
+      }
+      if (!at) break;
+      tip.addScaledVector(out(at), 1.2 * deep);
+      o = reach();
+    }
+    return o;
   }
 }

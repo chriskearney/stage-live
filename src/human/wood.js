@@ -1,7 +1,10 @@
 // Where the wood is: how far a point lies from the surface of the neck and the
 // body, negative inside. Metres, in the guitar's own axes.
 import { boardZ } from "./craft.js";
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
+  // A palm is known by some of its points. This far off, those between them do
+  // not go into the edge of the body either (m).
+  OFF = 0.0025;
 
 export class Wood {
   // `front` and `back` give the height of the body's faces at a point.
@@ -62,7 +65,7 @@ export class Wood {
       w = n.width(clamp(x, 0.16, n.scale)) / 2,
       deep = Math.min(z + n.depth(x), 0.005 - z),
       aside = y + w,
-      wood = x < 0.36 ? Math.max(0, -this.bodyGap(x, y, z)) : 0;
+      wood = x < 0.36 ? Math.max(0, OFF - this.bodyGap(x, y, z)) : 0;
     if (deep <= 0 || aside <= 0) return wood;
     const k = Math.min(1, deep / 0.006);
     return Math.max(wood, aside * k * k * (3 - 2 * k));

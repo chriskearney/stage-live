@@ -646,7 +646,14 @@ E|--------------------------------|`,
   assert.deepEqual([flat.fret, flat.string, flat.rings], [7, 3, true]);
   assert(flat.push < 0.1 && flat.off < 2, JSON.stringify(flat));
   await page.keyboard.down("ArrowUp");
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => {
+    const h = window.humanStage,
+      c = h.on.find((c) => c && !c.helps);
+    return (
+      h.strings[c.low].push / h.neck.bendPush(c.low, c.fret, 2) > 0.99 &&
+      h.stats.err < 0.002
+    );
+  });
   const bent = await onPad();
   assert(
     Math.abs(bent.push - bent.whole) < 0.2 && bent.whole > 4 && bent.off < 2,

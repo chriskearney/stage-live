@@ -158,7 +158,7 @@ export function fleshOut(hand, rest, skin) {
     thumbs = (i) => share(i, [bone(1), bone(2)]);
   hand.skin = spread(
     all.filter((i) => share(i, palm) > 0.85 && past(i, 0.02)),
-    30,
+    36,
   ).map((i) => skin.at(i));
   // The back of the hand, which reaches into the cutaway at the highest frets
   hand.back = spread(
@@ -187,22 +187,23 @@ export function fleshOut(hand, rest, skin) {
         share(i, palm) > 0.85
       );
     }),
-    30,
+    36,
   ).map((i) => skin.at(i));
-  // The heel of the hand, which rests on the strings to mute them
+  // The heel of the hand with the ball of the thumb, which rests on the strings
+  // to mute them, and on the body beside them
   hand.heel = spread(
     all.filter((i) => {
       const d = skin.at(i).sub(hand.W0),
         far = d.dot(hand.F0);
       return (
-        far > 0.006 &&
+        far > 0.004 &&
         far < 0.05 &&
         d.dot(hand.N0) > 0.004 &&
-        share(i, palm) > 0.6
+        share(i, [...palm, bone(1)]) > 0.55
       );
     }),
-    40,
-  ).map((i) => skin.at(i));
+    60,
+  ).map((i) => ({ p: skin.at(i), w: skin.weight(i, bone(1)) }));
   // The web between thumb and first finger is a thin ridge that rides right
   // under the neck, so it gets points of its own.
   const web = all.filter(

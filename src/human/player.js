@@ -259,25 +259,12 @@ export class Player {
   shoulder(side) {
     return this.#posOf("upperarm01" + side).P;
   }
-  arm_(side, W, Dh, pole) {
-    // clavicle follows the elbow a little
+  // Wrist, hand and elbow (arm.js) in the world
+  arm_(side, W, Dh, E) {
     const s = side,
-      a = this.arm[s];
-    let { P: S, D } = this.#posOf("upperarm01" + s);
-    const toW = W.clone().sub(S),
-      d = Math.min(toW.length(), (a.L1 + a.L2) * 0.9995),
-      dir = toW.clone().normalize();
-    const ca = THREE.MathUtils.clamp(
-        (a.L1 ** 2 + d * d - a.L2 ** 2) / (2 * a.L1 * d),
-        -1,
-        1,
-      ),
-      h = a.L1 * Math.sqrt(1 - ca * ca);
-    const pl = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize(),
-      E = S.clone()
-        .addScaledVector(dir, a.L1 * ca)
-        .addScaledVector(pl, h);
-    const u = E.clone().sub(S).normalize(),
+      a = this.arm[s],
+      { P: S, D } = this.#posOf("upperarm01" + s),
+      u = E.clone().sub(S).normalize(),
       f = W.clone().sub(E).normalize(),
       n = new V().crossVectors(u, f).normalize();
     const Du = this.#q(a.u, a.n, u, n),

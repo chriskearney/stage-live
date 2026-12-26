@@ -4,6 +4,13 @@ import * as THREE from "three";
 const V = THREE.Vector3,
   Q = THREE.Quaternion;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// How thick the thumb is (m): on which of its bones, and how far along it
+export const THICK = [
+  [1, 0.35, 0.0135],
+  [1, 0.75, 0.0115],
+  [2, 0.05, 0.0105],
+  [2, 0.5, 0.0095],
+];
 
 export class Hand {
   // rest: name -> rest world position; pads: per finger pad contact point (rest space), tips: bone end
@@ -139,6 +146,17 @@ export class Hand {
         at.add((j[i + 1] || end).clone().sub(from).applyQuaternion(R[i])),
       j[0].clone(),
     );
+  }
+  // Some points inside it, and how thick it is around them
+  thumbSkin(q) {
+    const { j, S } = this.thumb,
+      R = this.thumbTurns(q, (this.spares ??= [new Q(), new Q(), new Q()])),
+      at = [j[0].clone()];
+    for (let i = 0; i < 3; i++)
+      at.push(
+        (j[i + 1] || S).clone().sub(j[i]).applyQuaternion(R[i]).add(at[i]),
+      );
+    return THICK.map(([i, u, fat]) => [at[i].clone().lerp(at[i + 1], u), fat]);
   }
   // Thumb: damped least squares over CMC swing (2), CMC twist, MCP and IP flexion.
   // `end` is the point that goes to the target.

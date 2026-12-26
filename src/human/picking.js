@@ -20,59 +20,64 @@ const curl = (...rows) =>
 const HOLD = {
   // where the thumb side of the hand and its fingers point
   turn: [
-    [0.414, 0.9, 0.137],
-    [0.864, -0.436, 0.251],
+    [0.677, 0.732, 0.077],
+    [0.705, -0.675, 0.218],
   ],
   fingers: curl(
-    [-3.7, 43.9, 56.5, 54.4],
-    [1.3, 35.3, 86.3, 38.1],
-    [-1.1, 39.9, 84.7, 37.6],
-    [-1.7, 41.4, 71.2, 33.3],
+    [-7.8, 26.9, 71.7, 54.4],
+    [1.1, 26.6, 96.5, 38.4],
+    [-0.2, 31.2, 92.7, 38.6],
+    [-2.6, 39.3, 79.2, 32.8],
   ),
-  thumb: [0.3, 10.9, 13.1, 32.8, -17.2],
+  thumb: [-2.6, 21.1, 14.4, 21, -17.2],
   // The pick's tip as seen from the wrist (metres), the way up from the tip
   // and the face under the thumb
-  tip: [0.1264, -0.0046, -0.0298],
-  up: [0.072, 0.025, 0.997],
-  face: [0.196, 0.98, -0.039],
+  tip: [0.1224, -0.0481, -0.03],
+  up: [0.075, 0.017, 0.997],
+  face: [0.556, 0.829, -0.056],
 };
+// While the palm rests on the strings, the last fingers curl up a little more.
+const TUCK = curl([0, 0, 0, 0], [0, 0, 0, 0], [0, 3, 5, 5], [0, 6, 10, 10]);
 // The tapping finger reaches down past the pick.
 const TAP = {
   turn: [
-    [0.8, 0.52, 0.2],
-    [0.42, -0.62, -0.66],
+    [0.488, 0.809, -0.329],
+    [0.834, -0.543, -0.098],
   ],
   fingers: curl(
-    [-3.7, 43.9, 56.5, 54.4],
-    [0, 22, 40, 22],
-    [-2, 44, 52, 26],
-    [-5, 46, 52, 26],
+    [-7.8, 26.9, 71.7, 54.4],
+    [0.1, 27.7, 32.6, 18.8],
+    [-2, 40, 55, 28.8],
+    [-4, 42, 55, 28.8],
   ),
 };
 // Two fingers that take turns on a bass, with the thumb on the next string
 const PLUCK = {
   turn: [
-    [0.821, 0.46, -0.338],
-    [0.53, -0.834, 0.153],
+    [0.939, 0.272, -0.21],
+    [0.334, -0.865, 0.374],
   ],
   fingers: curl(
-    [-12.6, 37.6, 29.1, 18.5],
-    [7.8, 42.5, 48.3, 2.9],
-    [-0.7, 50.5, 41.7, 25.2],
-    [0.4, 56.5, 26.1, 20],
+    [-10.5, 38.7, 23.4, 18.3],
+    [4, 35.1, 49.7, 9.4],
+    [-1, 44.8, 48.1, 27.8],
+    [-0.7, 54.7, 34.7, 23.2],
   ),
-  thumb: [-6.5, -0.2, -14.3, 5.5, 12],
+  thumb: [0.2, 9.5, -2.5, 10.4, 7.1],
   // the string as seen from the wrist
-  tip: [0.073, -0.099, -0.069],
+  tip: [0.0665, -0.121, -0.0368],
 };
-// The pick is this far past the string when a stroke is over, and gets there
-// in this time.
+// The pick is this far past the string when a stroke is over, gets there in this
+// time, and goes this deep between the strings.
 const PAST = 0.0042,
-  LEAD = 38;
+  LEAD = 38,
+  DOWN = 0.0012;
 // Where the pick meets the strings, from the saddles
 const PLACE = { electric: 0.098, acoustic: 0.135, bass: 0.1 },
   MUTED = 0.106,
   PINCH = 0.05;
+// How thick the forearm is, from the elbow (0) to the wrist (1), in metres
+const forearm = (t) => clamp(0.0615 - 0.0445 * t, 0.0205, 0.047);
 
 export class Picking {
   constructor(hand, neck, wood, arm) {
@@ -104,116 +109,158 @@ export class Picking {
     const back = this.hold.q.clone().invert();
     for (const k of ["tip", "up", "face"])
       this.hold[k + 0] = this.hold[k].clone().applyQuaternion(back);
+    // A resting forearm lies on the edge of the body and does not move from one
+    // string to the next: how far the elbow is out for that, with and without
+    // the pick.
+    const x = this.place;
+    this.out = [this.hold, this.plucking].map(({ q, tip0, tip }) =>
+      Math.max(
+        ...[0, neck.n - 1].map((s) =>
+          this.#lie(
+            new V(x, neck.stringY(s, x), neck.stringZ(s, x)).sub(
+              (tip0 || tip).clone().applyQuaternion(q),
+            ),
+          ),
+        ),
+      ),
+    );
     this.#rest();
-    this.#elbow();
     this.load([], []);
   }
   load(frames, events) {
     this.picks = frames.filter((f) => f[1].strokes.length);
     this.taps = events.filter((e) => e[5]?.a === "tapping");
+    // How long the way to the string and the way out are for each stroke. There
+    // is less time for them where the next one follows at once.
+    const { picks } = this,
+      half = (i) =>
+        picks[i - 1] && picks[i]
+          ? clamp(
+              (picks[i][1].hit[0] - this.#over(picks[i - 1][1])) * 0.4,
+              1,
+              LEAD,
+            )
+          : LEAD;
+    this.lead = picks.map((_, i) => [half(i), half(i + 1)]);
+  }
+  // When a stroke has left its last string
+  #over({ hit, spread }) {
+    return hit[0] + Math.max(spread, hit[5]?.r ? hit[1] : 0);
   }
   // Muting with the palm: for each string, how the hand leans back until its
-  // heel lies on that string by the bridge and the fingers still clear the rest.
+  // heel lies on that string by the bridge. The fingers still clear the rest, and
+  // the wrist stays high enough for a forearm that lies on the body.
   #rest() {
     const n = this.neck,
       H = this.hand,
-      { q, tip0, ang } = this.hold,
+      { q, tip0, ang, thumb } = this.hold,
       from = (p) => p.clone().sub(H.W0).sub(tip0),
-      heel = H.heel.map(from),
+      J = H.thumb.j[0],
+      heel = H.heel.map(({ p, w }) =>
+        from(
+          p
+            .clone()
+            .lerp(p.clone().sub(J).applyQuaternion(thumb.R[0]).add(J), w),
+        ),
+      ),
       // the curled fingers, each a ball at the tip and one at the last joint
-      tips = [1, 2, 3].flatMap((i) => [
-        { p: from(H.point(i, ang[i], 5)), r: H.fingers[i].r },
-        { p: from(H.point(i, ang[i], 2)), r: 0.0085 },
-      ]),
+      tips = [1, 2, 3].flatMap((i) => {
+        const g = { ...ang[i] };
+        for (const k in g) g[k] += TUCK[i][k];
+        return [
+          { p: from(H.point(i, g, 5)), r: H.fingers[i].r },
+          { p: from(H.point(i, g, 2)), r: 0.0085 },
+        ];
+      }),
       at = new V(),
       turn = new Q(),
-      euler = new THREE.Euler();
+      euler = new THREE.Euler(),
+      over = (v, limit) => Math.max(0, v - limit);
     this.lean = [...Array(n.n).keys()].map((s) => {
       const y0 = n.stringY(s, MUTED),
-        // how far below the tops of the strings, if over them at all
+        z0 = n.stringZ(s, MUTED) - DOWN,
+        tilt = (a, b, c) =>
+          turn.setFromEuler(euler.set(b * D, -a * D, c * D)).multiply(q),
+        // how far a point is below the tops of the strings, or beside them in
+        // the body
         below = (p) => {
           at.copy(p).applyQuaternion(turn);
           const x = MUTED + at.x,
             y = y0 + at.y,
             half = n.span(x) / 2;
-          if (x < -0.016 || Math.abs(y) > half + 0.004) return -1;
+          if (x < -0.016 || Math.abs(y) > half + 0.004)
+            return [0, -this.wood.bodyGap(x, y, z0 + at.z)];
           const k = Math.round(((half - y) / (2 * half)) * (n.n - 1));
-          return n.stringZ(clamp(k, 0, n.n - 1), x) - at.z;
+          return [n.stringZ(clamp(k, 0, n.n - 1), x) - z0 - at.z, 0];
         },
-        tilt = (a, b) =>
-          turn.setFromEuler(euler.set(b * D, -a * D, 0)).multiply(q),
-        look = (a, b) => {
-          tilt(a, b);
+        look = (...o) => {
+          tilt(...o);
           let on = -1,
-            deep = 0;
+            deep = 0,
+            wood = 0;
           for (const p of heel) {
-            const d = below(p);
+            const [d, w] = below(p);
             deep = Math.max(deep, d);
-            if (MUTED + at.x > 0.001 && Math.abs(at.y) < 0.012)
+            wood = Math.max(wood, w);
+            if (MUTED + at.x > 0.001 && Math.abs(at.y) < 0.008)
               on = Math.max(on, d);
           }
-          return [on, deep];
+          return [on, deep, wood];
         };
       let best = [Infinity];
-      for (let b = -18; b <= 18; b += 2) {
-        let lo = 0,
-          hi = 16;
-        for (let k = 0; k < 9; k++) {
-          const a = (lo + hi) / 2;
-          look(a, b)[0] < 0.0006 ? (lo = a) : (hi = a);
+      for (const c of [0, 4, 8])
+        for (let b = -9; b <= 15; b += 3) {
+          let lo = 0,
+            hi = 14;
+          for (let k = 0; k < 8; k++) {
+            const a = (lo + hi) / 2;
+            look(a, b, c)[0] < 0.0006 ? (lo = a) : (hi = a);
+          }
+          const [on, deep, wood] = look(hi, b, c),
+            hit = tips.reduce(
+              (sum, { p, r }) => sum + over(Math.max(...below(p)) + r, -0.001),
+              0,
+            ),
+            wrist = new V(MUTED, y0, z0).sub(
+              at.copy(tip0).applyQuaternion(turn),
+            ),
+            cost =
+              Math.abs(on - 0.0006) * 2000 +
+              over(deep, 0.002) * 1500 +
+              over(wood, 0) * 3000 +
+              over(0, this.#room(wrist, this.out[0] + 0.25)) * 1500 +
+              hit * 1500 +
+              hi * 0.06 +
+              Math.abs(b) * 0.1 +
+              c * 0.1;
+          if (cost < best[0]) best = [cost, hi, b, c];
         }
-        const [on, deep] = look(hi, b),
-          hit = tips.reduce(
-            (sum, { p, r }) => sum + Math.max(0, below(p) + r + 0.001),
-            0,
-          ),
-          cost =
-            Math.abs(on - 0.0006) * 2000 +
-            Math.max(0, deep - 0.0012) * 2500 +
-            hit * 1500 +
-            hi * 0.06 +
-            Math.abs(b) * 0.04;
-        if (cost < best[0]) best = [cost, hi, b, on, deep, hit];
-      }
-      return tilt(best[1], best[2]).clone();
+      return tilt(...best.slice(1)).clone();
     });
   }
-  // The elbow swings out until the forearm lies on the body, not in it.
-  #elbow() {
-    const { S, L1, L2, pole } = this.arm,
-      n = this.neck,
-      x = this.place,
-      wrists = [0, n.n - 1].map((s) =>
-        new V(x, n.stringY(s, x), n.stringZ(s, x)).sub(this.hold.tip),
-      ),
-      p = new V();
-    this.pole = pole.clone();
-    for (let a = 0; a <= 70; a += 2) {
-      let gap = 1;
-      for (const W of wrists) {
-        const dir = W.clone().sub(S),
-          d = Math.min(dir.length(), (L1 + L2) * 0.9995);
-        dir.normalize();
-        const along = (L1 ** 2 + d * d - L2 ** 2) / (2 * d),
-          out = pole
-            .clone()
-            .addScaledVector(dir, -pole.dot(dir))
-            .normalize()
-            .applyAxisAngle(dir, -a * D),
-          E = S.clone()
-            .addScaledVector(dir, along)
-            .addScaledVector(out, Math.sqrt(Math.max(0, L1 ** 2 - along ** 2)));
-        for (let t = 0.04; t < 1; t += 0.04) {
-          p.lerpVectors(E, W, t);
-          gap = Math.min(
-            gap,
-            this.wood.bodyGap(p.x, p.y, p.z) - mix(0.05, 0.026, t),
-          );
-        }
-        this.pole.copy(out);
-      }
-      if (gap > -0.001) break;
+  // How much room there is between the forearm and the body for a wrist at `p`
+  // and an elbow that swings out this far
+  #room(p, swing) {
+    const { arm, wood } = this;
+    arm.least = swing;
+    const E = arm.elbow(p.x, p.y, p.z);
+    let least = 1;
+    for (let t = 0.04; t < 1; t += 0.06)
+      least = Math.min(
+        least,
+        wood.bodyGap(mix(E.x, p.x, t), mix(E.y, p.y, t), mix(E.z, p.z, t)) -
+          forearm(t),
+      );
+    return least;
+  }
+  // How far the elbow swings out for a wrist at `p`, so that the forearm lies on
+  // the edge of the body and not in it
+  #lie(p, lo = 0, hi = 2) {
+    for (let n = 0; n < 14; n++) {
+      const m = (lo + hi) / 2;
+      this.#room(p, m) < 0 ? (lo = m) : (hi = m);
     }
+    return hi;
   }
   // A value that belongs to each stroke, eased from one stroke to the next
   #ease(t, value, wide = 70) {
@@ -241,8 +288,10 @@ export class Picking {
   }
   // The tip of the pick during one stroke. It is at its quickest on the strings
   // and swings out past them, further after a quick strum.
-  #stroke(f, t, x) {
+  #stroke(i, t, x) {
     const n = this.neck,
+      f = this.picks[i][1],
+      [before, after] = this.lead[i],
       s0 = f.strokes[0][2],
       s1 = f.strokes.at(-1)[2],
       y0 = n.stringY(s0, x),
@@ -252,8 +301,8 @@ export class Picking {
       speed = Math.abs(y1 - y0) / Math.max(1, spread),
       // A hand that mutes stays on the strings.
       most = f.hit[4] < 0 ? 0.008 : 0.004 + 0.45 * Math.abs(y1 - y0),
-      past = s0 === s1 ? PAST : clamp((speed * LEAD) / 2.4, 0.006, most),
-      slope = s0 === s1 ? 1.6 : Math.min(3, (speed * LEAD) / past),
+      past = s0 === s1 ? PAST : clamp((speed * after) / 2.4, 0.006, most),
+      slope = s0 === s1 ? 1.6 : Math.min(3, (speed * after) / past),
       swing = (u) => u * (slope + u * (3 - 2 * slope + u * (slope - 2))),
       trill = f.hit[5]?.r;
     let y,
@@ -266,36 +315,35 @@ export class Picking {
           0.8 *
           Math.sin((a / Math.max(32, f.hit[1] * trill * 0.01)) * Math.PI);
     else if (a < 0) {
-      out = past * swing(Math.min(1, -a / LEAD));
+      out = past * swing(Math.min(1, -a / before));
       y = y0 + f.stroke * out;
     } else if (a < spread) y = mix(y0, y1, a / spread);
     else {
-      out = past * swing(Math.min(1, (a - spread) / LEAD));
+      out = past * swing(Math.min(1, (a - spread) / after));
       y = y1 - f.stroke * out;
     }
     const s = mix(s0, s1, clamp(a / Math.max(1, spread), 0, 1));
     return new V(
       x,
       y,
-      n.stringZ(Math.round(s), x) - 0.0012 + Math.max(0, out - PAST) * 0.35,
+      n.stringZ(Math.round(s), x) - DOWN + Math.max(0, out - PAST) * 0.35,
     );
   }
   // The tip of the pick at any time: strokes, and the ways between them
   #tip(t) {
     const x = this.#along(t),
       n = this.neck,
-      i = lastIndex(this.picks, t, (p) => p[0]),
-      A = this.picks[i]?.[1],
-      B = this.picks[i + 1]?.[1],
+      { picks, lead } = this,
+      i = lastIndex(picks, t, (p) => p[0]),
+      A = picks[i],
+      B = picks[i + 1],
       rest = new V(x, n.stringY(n.n - 3, 0.1), 0.012),
-      end = A
-        ? A.hit[0] + Math.max(A.spread, A.hit[5]?.r ? A.hit[1] : 0) + LEAD
-        : -1e9,
-      start = B ? B.hit[0] - LEAD : 1e9;
-    if (A && t <= end && t < start) return this.#stroke(A, t, x);
-    if (B && t >= start) return this.#stroke(B, t, x);
-    const a = A ? this.#stroke(A, end, x) : rest.clone(),
-      b = B ? this.#stroke(B, start, x) : rest.clone(),
+      end = A ? this.#over(A[1]) + lead[i][1] : -1e9,
+      start = B ? B[1].hit[0] - lead[i + 1][0] : 1e9;
+    if (A && t <= end && t < start) return this.#stroke(i, t, x);
+    if (B && t >= start) return this.#stroke(i + 1, t, x);
+    const a = A ? this.#stroke(i, end, x) : rest.clone(),
+      b = B ? this.#stroke(i + 1, start, x) : rest.clone(),
       gap = start - Math.max(end, 0);
     let k;
     if (!B) k = smooth((t - end) / 500);
@@ -328,7 +376,7 @@ export class Picking {
       i = Math.floor(s),
       level = (get) => mix(get(i), get(Math.min(n.n - 1, i + 1)), s - i),
       y = level((k) => n.stringY(k, x)),
-      z = level((k) => n.stringZ(k, x)) - 0.0012;
+      z = level((k) => n.stringZ(k, x)) - DOWN;
     return {
       at: new V(
         x,
@@ -357,6 +405,9 @@ export class Picking {
         this.lean[i].clone().slerp(this.lean[i + 1], s - i),
         smooth(mute),
       );
+      ang.forEach((g, i) => {
+        for (const k in g) g[k] += TUCK[i][k] * smooth(mute);
+      });
     }
     // Long strokes roll the forearm, then the wrist takes the pick to its place.
     // Upwards it rolls little: the other fingers are over the strings.
@@ -374,7 +425,7 @@ export class Picking {
         a = A ? t + 25 - A.hit[0] : 999,
         k = smooth(a / 50) * (1 - smooth((a - 80) / 160));
       tip.copy(at);
-      tip.z += 0.0012;
+      tip.z += DOWN;
       ang[f].t1 += 0.1 * k;
       ang[f].t2 += 0.32 * k;
       ang[1 - f].t1 -= 0.09;
@@ -399,6 +450,8 @@ export class Picking {
       );
       if (tap.w > 0.6) thumb = hold.thumb;
     }
+    const out = this.out[+!!pluck];
+    this.arm.least = this.#lie(p, out, out + 0.4);
     const up = hold.up0.clone().applyQuaternion(q),
       face = hold.face0.clone().applyQuaternion(q);
     face.addScaledVector(up, -face.dot(up)).normalize();

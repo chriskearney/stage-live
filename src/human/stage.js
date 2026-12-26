@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Neck, GuitarModel } from "./guitar.js";
+import { Arm } from "./arm.js";
 import { Fretting } from "./fretting.js";
 import { Picking } from "./picking.js";
 import { Marks } from "./marks.js";
@@ -14,9 +15,13 @@ const V = THREE.Vector3,
   D = Math.PI / 180,
   mix = (a, b, t) => a + (b - a) * t,
   clamp = THREE.MathUtils.clamp;
-// Where the elbows point
-const ELBOW = new V(0.55, -1, -0.25),
-  ELBOW_R = new V(-1, -0.12, -0.5);
+// How each guitar hangs: degrees that its neck points forward (yaw) and up, and
+// that its face looks up (tilt), and where its bridge (x, y) and back (z) are
+const HANG = {
+  electric: { yaw: -20, up: 35, tilt: -8, x: -0.09, y: 1.11, z: 0.17 },
+  acoustic: { yaw: -23, up: 35, tilt: -11.5, x: -0.125, y: 1.095, z: 0.1815 },
+  bass: { yaw: -21.5, up: 37, tilt: -8.5, x: -0.15, y: 1.025, z: 0.156 },
+};
 const ry = (a) => new Q().setFromAxisAngle(new V(0, 1, 0), a * D),
   rx = (a) => new Q().setFromAxisAngle(new V(1, 0, 0), a * D),
   rz = (a) => new Q().setFromAxisAngle(new V(0, 0, 1), a * D);
@@ -117,14 +122,14 @@ export class HumanStage {
         this.player.hands.L,
         this.neck,
         this.guitar.wood,
-        this.#arm("L", ELBOW),
+        this.#arm("L"),
         (e, u) => this.api.motion(e, u),
       );
       this.picking = new Picking(
         this.player.hands.R,
         this.neck,
         this.guitar.wood,
-        this.#arm("R", ELBOW_R),
+        this.#arm("R"),
       );
       this.#strap();
       this.bench.fit(this.guitar, this.neck);
@@ -151,16 +156,10 @@ export class HumanStage {
   }
   #place(kind) {
     const g = this.guitar.group,
-      back = this.guitar.backZ;
-    g.quaternion
-      .copy(ry(kind === "bass" ? -20 : -14))
-      .multiply(rz(kind === "bass" ? 26 : 21))
-      .multiply(rx(-11));
-    g.position.set(
-      kind === "bass" ? -0.17 : -0.075,
-      kind === "bass" ? 1.02 : 1.055,
-      0.142 - back,
-    );
+      back = this.guitar.backZ,
+      at = HANG[kind];
+    g.quaternion.copy(ry(at.yaw)).multiply(rz(at.up)).multiply(rx(at.tilt));
+    g.position.set(at.x, at.y, at.z - back);
     g.updateMatrixWorld(true);
     this.G = g.matrixWorld.clone();
     this.Gq = g.quaternion.clone();
@@ -180,16 +179,23 @@ export class HumanStage {
     ])
       P.set(b, q);
   }
-  // An arm as the guitar sees it
-  #arm(side, pole) {
+  #arm(side) {
     this.#stand();
     const { L1, L2, f } = this.player.arm[side],
-      back = this.G.clone().invert();
-    return {
-      ...{ L1, L2, f0: f },
-      S: this.player.shoulder(side).applyMatrix4(back),
-      pole: pole.clone().applyQuaternion(this.Gq.clone().invert()),
-    };
+      S = this.player.shoulder(side);
+    return new Arm(side, { S, L1, L2, f0: f, G: this.G });
+  }
+  // Moves an arm of the player: `p` and `q` are the wrist and the hand, as the
+  // guitar sees them. Returns how the hand is turned in the world.
+  #hold(side, { p, q }) {
+    const { hands } = this.player,
+      { arm } = side === "L" ? this.fret : this.picking,
+      F = hands[side].F0.clone().applyQuaternion(q),
+      E = this.toWorld(arm.elbow(...p.toArray(), ...F.toArray())),
+      turn = this.Gq.clone().multiply(q),
+      reach = this.player.arm_(side, this.toWorld(p), turn, E);
+    if (side === "L") this.stats.reach = reach;
+    return turn;
   }
   #strap() {
     if (this.strap) {
@@ -205,9 +211,8 @@ export class HumanStage {
     this.shirt ??= pieces(suit);
     // The shirt moves with the arm, and the strap has to clear it everywhere.
     const poses = [1, 8, 16].map((home) => {
-      const { p, q } = this.fret.solver.base(home, 0);
       this.#stand();
-      P.arm_("L", this.toWorld(p), this.Gq.clone().multiply(q), ELBOW);
+      this.#hold("L", this.fret.solver.base(home, 0));
       this.#right(0);
       P.commit();
       P.root.updateMatrixWorld(true);
@@ -231,28 +236,16 @@ export class HumanStage {
     return this.fret.prepare(ms, this.t);
   }
   #left(t) {
-    const P = this.player,
-      o = this.fret.at(t),
-      Dh = this.Gq.clone().multiply(o.q),
-      W = o.p.clone().applyMatrix4(this.G);
+    const o = this.fret.at(t);
     Object.assign(this.stats, { err: o.err, thumb: o.thumb.err });
     Object.assign(this, { on: o.on, tipsL: o.tips, handL: o });
-    this.stats.reach = P.arm_("L", W, Dh, ELBOW);
-    P.fingers("L", Dh, o.ang, o.thumb);
+    this.player.fingers("L", this.#hold("L", o), o.ang, o.thumb);
   }
   /* ---- picking hand ---- */
   #right(t) {
-    const P = this.player,
-      o = this.picking.at(t, this.neck.bass && this.api.plucks()),
-      Dh = this.Gq.clone().multiply(o.q),
+    const o = this.picking.at(t, this.neck.bass && this.api.plucks()),
       { pick } = o;
-    P.arm_(
-      "R",
-      o.p.clone().applyMatrix4(this.G),
-      Dh,
-      this.picking.pole.clone().applyQuaternion(this.Gq),
-    );
-    P.fingers("R", Dh, o.ang, o.thumb);
+    this.player.fingers("R", this.#hold("R", o), o.ang, o.thumb);
     this.handR = o;
     this.tapOn = o.tap;
     this.pick.visible = !!pick;
@@ -509,15 +502,13 @@ export class HumanStage {
           w: 0.27,
         };
       case 4: {
+        // Both hands, and where the picture is narrow, above all the left one
         const e = this.player.P.head.clone().add(new V(0.07, 0.06, 0.24)),
-          at = w(
-            new V(
-              mix(0.1, this.neck.pressX((this.focusHome ?? 4) + 1.5), 0.72),
-              0,
-              0,
-            ),
-          );
-        return { at, eye: e, up: new V(0, 0.25, 1), fov: 44 };
+          { aspect } = this.cam,
+          x = this.neck.pressX((this.focusHome ?? 4) + 1.5),
+          at = w(new V(mix(0.1, x, clamp(1 - aspect / 5, 0.72, 0.85)), 0, 0)),
+          fov = clamp((2 * Math.atan(0.6 / aspect)) / D, 44, 64);
+        return { at, eye: e, up: new V(0, 0.25, 1), fov };
       }
       case 5:
       case 6:
@@ -525,17 +516,14 @@ export class HumanStage {
       case 8:
         return this.#focus(view);
       default:
+        // With a mouse there is a row of buttons below the guitar.
+        const near = this.w < 560 && !this.area;
         return {
-          at: new V(
-            this.neck.bass ? 0.17 : 0.14,
-            // On a phone, buttons cover the top of the picture.
-            this.w < 560 && !this.area ? 1.39 : 1.32,
-            0.1,
-          ),
+          at: new V(this.neck.bass ? 0.17 : 0.14, near ? 1.335 : 1.32, 0.1),
           dir: new V(0.26, 0.05, 1).normalize(),
           up,
-          w: 1.2,
-          h: 1.04,
+          w: this.neck.bass ? 1.12 : 1.02,
+          h: near ? 0.97 : 1.04,
         };
     }
   }
@@ -819,9 +807,9 @@ export class HumanStage {
     this.moving = false;
     this.kindAge = (this.kindAge ?? 1e9) + dt;
     this.orbited = !!(az || el || panX || panY || zoom !== 1);
+    this.cam.aspect = w / h;
     const s = this.shot(view),
       cam = this.cam;
-    cam.aspect = w / h;
     cam.fov = s.fov ? s.fov / clamp(zoom, 0.5, 4) : 30;
     cam.up.copy(s.up).normalize();
     this.player.meshes.hair.visible =

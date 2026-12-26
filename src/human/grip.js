@@ -4,6 +4,7 @@
 // neck, the body and the other fingers.
 import * as THREE from "three";
 import { boardZ } from "./craft.js";
+import { THICK } from "./hand.js";
 const V = THREE.Vector3,
   Q = THREE.Quaternion,
   RAD = 180 / Math.PI,
@@ -84,23 +85,41 @@ class Chain {
   }
 }
 
-// How a hand gets round the horn of the body, the higher the more: 0 to 1, how
-// far its wrist is from the plain place (mm) and how far it is turned (degrees)
-const ROUND = [
-    [0, 0, 0, 0, 0, 0, 0],
-    [0.16, 8, 16, -26, 24, 2, 6],
-    [0.41, 43, 7, -22, 18, -4, 21],
-    [0.64, 84, -2, -8, 9, -9, 37],
-    [0.84, 104, -8, 8, 2, -13, 44],
-    [1, 124, -9, 22, -6, -14, 50],
+// The way of a relaxed hand along the neck, from the body to the nut. For each
+// place (mm from the saddles): where the middle knuckles are, along the neck from
+// there, across it and out of it (mm), and how the hand is turned (degrees).
+// It follows the forearm, and near the body it goes round the horn.
+const PATH = [
+    [177, 35, -67, 56, -4, -9, 45],
+    [199, 44, -62, 42, 3, -3, 48],
+    [213, 40, -62, 26, 12, 0, 42],
+    [228, 29, -62, 18, 21, 12, 28],
+    [243, 22, -62, 11, 28, 18, 19],
+    [265, 15, -60, 11, 30, 20, 12],
+    [298, 14, -59, 10, 32, 22, 11],
+    [334, 14, -59, 12, 32, 24, 8],
+    [375, 8, -57, 11, 34, 26, -1],
+    [446, 7, -55, 15, 31, 33, -5],
+    [530, 7, -53, 23, 26, 39, -12],
+    [562, 10, -53, 24, 24, 40, -13],
   ],
   FLESH = 1300, // per metre of palm inside the wood
   STEADY = 0.03, // per mm the hand is off its usual height
   AROUND = 0.2, // the same for its way round the horn, once it is further off
+  TOUCH = 0.2, // and per mm that the first finger's base is off the neck
   SLOTS = 44, // residuals of one finger
   PAIR = 9,
   SIDE = 5, // what it costs a free finger to make way to the side
   RISE = 0.05, // and how far it lifts for each mm there is no room for
+  LEVER = 0.055, // from its knuckle to where it meets the board (m)
+  // where that is looked for: bone, and how far along it
+  INSIDE = [
+    [1, 0.4],
+    [1, 0.95],
+    [2, 0.1],
+    [2, 0.5],
+    [2, 1],
+  ],
   VARS = 27,
   THUMB = 60,
   // Wrist and forearm: metres from the wrist joint, and how thick they are there
@@ -120,7 +139,6 @@ const ROUND = [
   ];
 
 export class GripSolver {
-  // `arm`: where the shoulder is, in the guitar's axes, and how long the bones are
   constructor(hand, neck, wood, arm) {
     this.h = hand;
     this.neck = neck;
@@ -134,7 +152,7 @@ export class GripSolver {
     this.c = [0, 1, 2, 3].map(() => new Chain());
     this.palmAt = 4 * SLOTS + PAIRS.length * PAIR + THUMB;
     this.skin = [...hand.skin, ...hand.back, ...hand.edge].map(rel);
-    this.size = this.palmAt + this.skin.length + 13 + ARM.length;
+    this.size = this.palmAt + this.skin.length + 14 + ARM.length;
     this.r = new Float64Array(this.size);
     this.R = new Float64Array(9);
     this.p = new Float64Array(3);
@@ -171,36 +189,36 @@ export class GripSolver {
     };
   }
   // A relaxed hand with its first finger at fret `pos`, `y` across the strings.
-  // Near the body the wrist stays outside the horn and the hand turns in.
   base(pos, y = 0, hook = 0) {
     const n = this.neck,
       x = (n.fretX(pos + 0.4) + n.fretX(pos + 2.6)) / 2,
-      up = clamp((0.3 - x) / 0.12, 0, 1),
-      i = max(
+      i = clamp(
+        PATH.findIndex((r) => r[0] >= x * 1000),
         1,
-        ROUND.findIndex((r) => r[0] >= up),
+        PATH.length - 1,
       ),
-      a = ROUND[i - 1],
-      b = ROUND[i],
-      k = (up - a[0]) / (b[0] - a[0]),
+      [a, b] = [PATH[i - 1], PATH[i]],
+      k = clamp((x * 1000 - a[0]) / (b[0] - a[0]), 0, 1),
       [, dx, dy, dz, ...turn] = a.map((v, j) => v + (b[j] - v) * k),
       by = new V(...turn),
-      angle = by.length();
-    return {
-      p: new V(
-        x + 0.004 + 0.02 * hook + dx / 1000,
-        -0.112 + 0.7 * y + dy / 1000,
-        -0.052 + 0.006 * hook + dz / 1000,
-      ),
-      q: this.h
+      angle = by.length(),
+      q = this.h
         .basisQ(
           new V(0.96, 0.1 + 0.22 * hook, 0.2),
           new V(-0.06 - 0.24 * hook, 0.62, 0.72),
         )
         .premultiply(
           new Q().setFromAxisAngle(by.divideScalar(angle || 1), angle / RAD),
-        ),
-      up,
+        );
+    return {
+      p: new V(
+        x + 0.02 * hook + dx / 1000,
+        0.7 * y + dy / 1000,
+        0.006 * hook + dz / 1000,
+      ).sub(new V(...this.pivot).applyQuaternion(q)),
+      q,
+      // how much the body is in the way
+      up: clamp((0.3 - x) / 0.12, 0, 1),
     };
   }
   /* ---- geometry for one set of variables ---- */
@@ -357,7 +375,8 @@ export class GripSolver {
     r[k++] = 0.04 * aside;
     r[k++] = 0.12 * over(abs(aside), 15);
     r[k++] = 0.012 * (t1 - 24);
-    r[k++] = 0.07 * (over(t1, 72) + under(t1, -22));
+    // (a relaxed knuckle does not bend backwards)
+    r[k++] = 0.07 * over(t1, 72) + 0.2 * under(t1, -5);
     r[k++] = (T.barre ? 0.03 : 0.018) * (t2 - (T.barre ? 12 : 48));
     r[k++] = 0.09 * (over(t2, 92) + under(t2, 6));
     if (T.on) {
@@ -420,6 +439,22 @@ export class GripSolver {
       }
     }
     while (k < end) r[k++] = 0;
+  }
+  // How deep the last two bones of finger i are in the wood (m)
+  #deep(i) {
+    const { limbs } = this.g[i],
+      B = this.c[i].at;
+    let most = 0;
+    for (const [j, u] of INSIDE) {
+      const { a, b } = limbs[j],
+        o = j * BONE,
+        at = (m) => B[o + m] + (B[o + m + 3] - B[o + m]) * u;
+      most = max(
+        most,
+        a.thick + (b.thick - a.thick) * u - this.wood.gap(at(0), at(1), at(2)),
+      );
+    }
+    return most;
   }
   // Room between a string and a finger, seen along the string
   #clear(B, s, x, z) {
@@ -590,8 +625,8 @@ export class GripSolver {
       gap = wood.gap(P[9], P[10], P[11]) - h.thumb.r;
     r[k++] = 0.9 * (gap * 1000 + 0.6);
     r[k++] = 0.05 * (P[9] - T.x) * 1000;
-    r[k++] = 0.09 * (P[10] - T.y) * 1000;
-    r[k++] = 0.07 * (P[11] - T.z) * 1000;
+    r[k++] = (0.09 + 0.12 * T.firm) * (P[10] - T.y) * 1000;
+    r[k++] = (0.07 + 0.14 * T.firm) * (P[11] - T.z) * 1000;
     // beside the board or under it, never on top of the strings
     r[k++] = 0.5 * over(P[11] * 1000, -7);
     r[k++] = 0.35 * over(P[8] * 1000, 0);
@@ -599,12 +634,7 @@ export class GripSolver {
     r[k++] = 1.1 * (pad[0] - T.n[0]);
     r[k++] = 1.1 * (pad[1] - T.n[1]);
     r[k++] = 1.1 * (pad[2] - T.n[2]);
-    for (const [i, u, fat] of [
-      [1, 0.35, 0.0135],
-      [1, 0.75, 0.0115],
-      [2, 0.05, 0.0105],
-      [2, 0.5, 0.0095],
-    ]) {
+    for (const [i, u, fat] of THICK) {
       const a = 3 * i,
         b = a + 3;
       r[k++] =
@@ -701,10 +731,9 @@ export class GripSolver {
         return most;
       };
     for (let i = 0; i < 4; i++) put(i);
-    if (look() <= 0) return ang;
     // What each one can do about it, taken as straight lines. That makes it a
     // problem with one answer, so the hand never jumps from one to another.
-    for (let turn = 0; turn < 2; turn++) {
+    for (let turn = look() > 0 ? 0 : 2; turn < 2; turn++) {
       go.forEach((f, c) => {
         J[c].fill(0);
         x[f] += 0.002;
@@ -747,6 +776,14 @@ export class GripSolver {
     go.forEach((f) => {
       up[f] = min(up[f], 0.5);
       put(f);
+      // and higher where it would go into the board
+      const { ang: a } = this.c[f];
+      for (let n = 0; n < 4; n++) {
+        const deep = this.#deep(f);
+        if (deep < 1e-4) break;
+        a.t1 -= (deep / LEVER) * min(1, 5 * free[f]);
+        this.#chain(f);
+      }
     });
     return this.c.map((c, i) =>
       free[i] > 0 ? { ...ang[i], ...c.ang } : ang[i],
@@ -773,27 +810,19 @@ export class GripSolver {
     r[k++] = 0.9 * hold * x[3];
     r[k++] = 0.9 * hold * x[4];
     r[k++] = 0.9 * hold * x[5];
+    // The base of the first finger rests against the neck: the hand feels where
+    // it is, and has something to push from. A barre needs it clear of the wood,
+    // and round the horn the body holds the hand.
+    r[k++] = this.T.some((g) => g.barre)
+      ? 0
+      : TOUCH * (1 - up) * over(this.#base() * 1000, 0.5);
     if (this.arm) {
-      const { S, L1, L2, pole } = this.arm,
-        dx = p[0] - S.x,
-        dy = p[1] - S.y,
-        dz = p[2] - S.z,
-        len = hypot(dx, dy, dz),
-        d = min(len, (L1 + L2) * 0.9995),
-        ux = dx / len,
-        uy = dy / len,
-        uz = dz / len,
-        ca = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1),
-        h = L1 * sqrt(1 - ca * ca),
-        pd = pole.x * ux + pole.y * uy + pole.z * uz;
-      let qx = pole.x - pd * ux,
-        qy = pole.y - pd * uy,
-        qz = pole.z - pd * uz;
-      const ql = hypot(qx, qy, qz) || 1;
-      qx = p[0] - (S.x + ux * L1 * ca + (qx / ql) * h);
-      qy = p[1] - (S.y + uy * L1 * ca + (qy / ql) * h);
-      qz = p[2] - (S.z + uz * L1 * ca + (qz / ql) * h);
-      const fl = hypot(qx, qy, qz),
+      const hand = this.#turn(this.axes[1]),
+        E = this.arm.elbow(...p, ...hand),
+        qx = p[0] - E.x,
+        qy = p[1] - E.y,
+        qz = p[2] - E.z,
+        fl = hypot(qx, qy, qz),
         // the forearm as the hand sees it
         w = this.axes.map((a) => {
           const [ax, ay, az] = this.#turn(a);
@@ -802,12 +831,13 @@ export class GripSolver {
         flex = wrap(this.wrist0[0] - atan2(w[2], w[1])) * RAD,
         dev = (this.wrist0[1] - Math.asin(clamp(w[0], -1, 1))) * RAD;
       this.bend = [flex, dev];
-      r[k++] = 0.008 * (flex - 10);
-      r[k++] = 0.1 * (over(flex, 52) + under(flex, -38));
+      // A wrist is at ease when it is about straight.
+      r[k++] = 0.03 * (flex - 5);
+      r[k++] = 0.1 * (over(flex, 30) + under(flex, -38));
       r[k++] = 0.3 * over(flex, 80);
-      r[k++] = 0.012 * (dev + 4);
-      r[k++] = 0.08 * (over(dev, 14) + under(dev, -26));
-      r[k++] = 60 * over(len, (L1 + L2) * 0.985);
+      r[k++] = 0.03 * (dev + 4);
+      r[k++] = 0.12 * (over(dev, 10) + under(dev, -16));
+      r[k++] = 60 * over(this.arm.reach(p[0], p[1], p[2]), -0.008);
       // round the horn of the body, not through it
       this.deep = 0;
       for (const [s, fat] of ARM) {
@@ -824,6 +854,24 @@ export class GripSolver {
       }
     }
     while (k < this.size) r[k++] = 0;
+  }
+  // How far the flesh at the base of the first finger is from the neck
+  #base() {
+    const { a, b } = this.g[0].limbs[0],
+      B = this.c[0].at;
+    let gap = 1;
+    for (const u of [0, 0.12, 0.25, 0.4])
+      gap = min(
+        gap,
+        this.wood.neckGap(
+          B[0] + (B[3] - B[0]) * u,
+          B[1] + (B[4] - B[1]) * u,
+          B[2] + (B[5] - B[2]) * u,
+        ) -
+          a.thick -
+          (b.thick - a.thick) * u,
+      );
+    return gap;
   }
   #all(x) {
     this.#place(x);
@@ -1040,14 +1088,22 @@ export class GripSolver {
       w = neck.width(mid) / 2,
       d = neck.depth(mid);
     // Behind the neck, or over its edge when the hand hangs on to bend. Where
-    // the body is in the way it leans against the side of the neck.
+    // the body is in the way it goes round to the side of the neck.
     const side = clamp((0.27 - mid) / 0.05, 0, 1),
-      r = this.h.thumb.r;
+      r = this.h.thumb.r,
+      X = max(mid + 0.012, 0.272),
+      off = (0.001 - 0.008 * up) * (1 - side),
+      [Y, Z] = [-sin((side * Math.PI) / 2), -cos((side * Math.PI) / 2)];
+    let far = 0.03;
+    for (let n = 0; n < 6; n++)
+      far += r - this.wood.neckGap(X, off + far * Y, far * Z - 0.011);
     T.thumb = {
-      x: max(mid + 0.012, 0.272),
-      y:
-        (0.001 + (w - 0.004) * hook - 0.008 * up) * (1 - side) - (w + r) * side,
-      z: (-d - r + (d * 0.75 + 0.002) * hook) * (1 - side) - 0.011 * side,
+      // (and there it has one place only: on the corner of a neck a thumb could
+      // slip to either side)
+      firm: min(1, 4 * side),
+      x: X,
+      y: off + far * Y + (w - 0.004) * hook * (1 - side),
+      z: far * Z - 0.011 + (d * 0.75 + 0.002) * hook * (1 - side),
       n: [
         0,
         (-hook * 0.8 + 0.4 * up) * (1 - side) + 0.96 * side,
