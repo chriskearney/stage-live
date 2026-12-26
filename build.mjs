@@ -31,7 +31,7 @@ const imports = `import * as T from 'three';
 import {fretThumbBones,fretBones,pickBones,pickThumbBones,wristShift,solveDigit} from './src/kinematics.mjs';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {HumanStage} from './src/human/stage.js';
+import {HumanStage,WIDE} from './src/human/stage.js';
 import {findPhrases,splitGroups,nameGroup,attacks,worth,tuningName,bendTop,bendWord} from './src/phrases.mjs';
 import {Tuner,advice,changes,changeWords,inFlats,letter,noteName,spell,tunings,usual} from './src/tuning.mjs';
 import {Listener,trackPitch,halve,pluck,exact} from './src/pitch.mjs';

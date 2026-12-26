@@ -6,7 +6,9 @@ import { Arm } from "./arm.js";
 import { Fretting } from "./fretting.js";
 import { Picking } from "./picking.js";
 import { Marks } from "./marks.js";
+import { Touch } from "./touch.js";
 import { Player } from "./player.js";
+import { cue } from "./cues.js";
 import { Bench } from "./bench.js";
 import { drape, pieces, posed, strapMesh } from "./strap.js";
 import { fingerTimeline, lastIndex, smooth, stagger } from "./timeline.js";
@@ -22,6 +24,8 @@ const HANG = {
   acoustic: { yaw: -23, up: 35, tilt: -11.5, x: -0.125, y: 1.095, z: 0.1815 },
   bass: { yaw: -21.5, up: 37, tilt: -8.5, x: -0.15, y: 1.025, z: 0.156 },
 };
+// From this shape on a picture has room for words beside the arm
+export const WIDE = 0.9;
 const ry = (a) => new Q().setFromAxisAngle(new V(0, 1, 0), a * D),
   rx = (a) => new Q().setFromAxisAngle(new V(1, 0, 0), a * D),
   rz = (a) => new Q().setFromAxisAngle(new V(0, 0, 1), a * D);
@@ -72,6 +76,8 @@ export class HumanStage {
     this.staged = [key, rim, fill, floor, this.player.root];
     this.bench = new Bench(this.r);
     this.marks = new Marks(this.scene);
+    this.touch = new Touch();
+    this.touch.paint(this.player.skin);
     this.#pickMesh();
   }
   #pickMesh() {
@@ -115,6 +121,7 @@ export class HumanStage {
       if (this.guitar) this.scene.remove(this.guitar.group);
       this.neck = new Neck(on[2], kind, frets);
       this.guitar = new GuitarModel(this.neck);
+      for (const m of this.guitar.held) this.touch.paint(m);
       this.scene.add(this.guitar.group);
       this.guitar.group.add(this.pick);
       this.#place(kind);
@@ -351,7 +358,7 @@ export class HumanStage {
     this.strings = st;
     this.sounding = sounding;
   }
-  // Views from 9 up show the guitar alone on the bench.
+  // Views from 10 up show the guitar alone on the bench.
   #lay(flat) {
     this.flat = flat;
     for (const o of [...this.staged, this.strap]) o.visible = !flat;
@@ -425,6 +432,41 @@ export class HumanStage {
     if (pins) this.#mark(t);
     else this.marks.hide();
   }
+  // What a teacher would say about the arm now: a title and a line
+  cue() {
+    return cue(this.fret, this.t, this.#touches()[1].power > 0.5);
+  }
+  // Where the hands and the arms rest, and how closely
+  #touches() {
+    const { handL, handR, picking } = this,
+      { hand } = this.fret,
+      { wood } = this.guitar,
+      place = (v) => v.sub(hand.W0).applyQuaternion(handL.q).add(handL.p),
+      // The one of some points of the skin (in the guitar's axes) that is
+      // nearest to the wood
+      spot = (list, gap, r) => {
+        const all = list.map((p) => gap(p.x, p.y, p.z)),
+          least = Math.min(...all),
+          at = new V();
+        let sum = 0;
+        list.forEach((p, i) => {
+          const w = Math.exp((least - all[i]) / 0.0015);
+          at.addScaledVector(p, w);
+          sum += w;
+        });
+        return {
+          at: this.toWorld(at.divideScalar(sum)),
+          ...{ r, power: 1 - smooth((least - 0.002) / 0.006) },
+        };
+      },
+      neck = (...p) => wood.neckGap(...p),
+      thumb = place(hand.thumbAt(handL.thumb.q, hand.thumb.S));
+    return [
+      spot([thumb], (...p) => neck(...p) - hand.thumb.r, 0.018),
+      spot(hand.seatAt(handL.ang[0]).map(place), neck, 0.02),
+      spot(picking.skin(handR.p), (...p) => wood.bodyGap(...p), 0.05),
+    ];
+  }
   // Numbers on the nails, and where the fingers press
   #mark(t) {
     const P = this.player,
@@ -497,7 +539,8 @@ export class HumanStage {
           at: w(
             new V(this.neck.pressX((this.focusHome ?? 4) + 1.5), -0.02, -0.025),
           ),
-          dir: dir(0.72, 0.34, -0.62),
+          // from where the forearm hides neither the thumb nor the finger's base
+          dir: dir(0.73, 0, -0.63),
           up: gup,
           w: 0.27,
         };
@@ -511,9 +554,29 @@ export class HumanStage {
         return { at, eye: e, up: new V(0, 0.25, 1), fov };
       }
       case 5:
+        // The whole arm from the side of the neck: the elbow stays in its place
+        // in the picture while the forearm swings. Alone in the picture it has
+        // the words beside it, or above it where that is tall.
+        const { aspect } = this.cam,
+          alone = !this.area,
+          beside = alone && aspect > WIDE ? 0.05 * aspect : 0,
+          above = alone && !beside ? 72 / this.h : 0,
+          tall = Math.max(0.62, 0.56 / (1 - above), above && 0.5 / aspect);
+        return {
+          at: new V(
+            0.13 + beside,
+            above ? 1.55 + tall * (above - 0.5) : 1.28,
+            0.14 - 0.85 * beside,
+          ),
+          dir: new V(0.85, 0.12, 1).normalize(),
+          up,
+          w: 0.5,
+          h: tall,
+        };
       case 6:
       case 7:
       case 8:
+      case 9:
         return this.#focus(view);
       default:
         // With a mouse there is a row of buttons below the guitar.
@@ -558,14 +621,14 @@ export class HumanStage {
     const t = this.t ?? 0,
       n = this.neck,
       want =
-        view === 5
+        view === 6
           ? this.orbited
             ? this.kind
             : this.#suggest(t)
-          : ["bend", "run", "chord"][view - 6];
+          : ["bend", "run", "chord"][view - 7];
     if (
       want !== this.kind &&
-      (view > 5 || !this.playing || this.kindAge > 1500)
+      (view > 6 || !this.playing || this.kindAge > 1500)
     ) {
       this.kind = want;
       this.kindAge = 0;
@@ -599,7 +662,7 @@ export class HumanStage {
       goal = new V((x0 + x1) / 2, (y / c) * 0.5 - 0.02, 0.006),
       w = Math.max(W, x1 - x0 + 0.13),
       f = this.aimed;
-    if (!f || !this.shown || this.shown.view < 5) this.aimed = { at: goal, w };
+    if (!f || !this.shown || this.shown.view < 6) this.aimed = { at: goal, w };
     else {
       const s = 1 - Math.exp(-this.dt / 280);
       f.at.lerp(goal, s);
@@ -677,8 +740,8 @@ export class HumanStage {
     return this.guitar.covers((u * d - v * b) * k, (v * a - u * c) * k);
   }
   // The neck from the front, as large as the strip allows, following the first
-  // of `spans` that fits, each the lowest and highest fret in use. View 10 is
-  // the whole instrument, view 11 its headstock.
+  // of `spans` that fits, each the lowest and highest fret in use. View 11 is
+  // the whole instrument, view 12 its headstock.
   #flatShot(view, o) {
     const { w, h, dt, spans, whole, flip, head = 40, foot = 20, side = 12 } = o,
       // Of the scale length, across the picture; `centred` keeps the frets in
@@ -686,7 +749,7 @@ export class HumanStage {
       { least = 0.42, centred } = o;
     const n = this.neck,
       half = flip ? Math.PI : 0;
-    if (view === 11) {
+    if (view === 12) {
       const { min, max } = this.guitar.headBox,
         [x0, x1] = [n.scale - 0.02, Math.max(max.x, this.guitar.tip ?? 0)],
         [y0, y1] = [Math.min(min.y, -0.045), max.y],
@@ -706,7 +769,7 @@ export class HumanStage {
       this.upright = up;
       return;
     }
-    if (view === 10) {
+    if (view === 11) {
       const [x0, x1] = [
           this.guitar.span[0] - 0.055,
           this.guitar.span[1] + 0.055,
@@ -792,7 +855,7 @@ export class HumanStage {
     this.area = o.area;
     this.w = w;
     this.h = h;
-    if (view > 8) {
+    if (view > 9) {
       this.moving = false;
       this.#flatShot(view, { dt, ...o });
       this.#shoot(1.08);
@@ -840,8 +903,18 @@ export class HumanStage {
       this.grain = (200 * tan * dist) / h / s.w;
     }
     this.#travel(view, s.id ?? view);
-    this.marks.group.visible = view > 0 && this.marked;
+    // From where the whole arm shows, numbers would only hide the hand.
+    this.marks.group.visible = view > 0 && view !== 5 && this.marked;
     if (this.marks.group.visible) this.marks.aim(cam, view, this.G, h);
+    const spots =
+      this.marked && (view === 3 || view === 5) ? this.#touches() : [];
+    // The elbow touches nothing. It is what stays in its place.
+    if (view === 5 && this.marked) {
+      const { elbowL } = this.player,
+        out = cam.position.clone().sub(elbowL).setLength(0.036);
+      spots.push({ at: out.add(elbowL), r: 0.036, power: 1 });
+    }
+    this.touch.aim(cam, spots);
     cam.updateProjectionMatrix();
     this.#shoot(1.05);
   }

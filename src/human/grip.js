@@ -106,9 +106,11 @@ const PATH = [
   FLESH = 1300, // per metre of palm inside the wood
   STEADY = 0.03, // per mm the hand is off its usual height
   AROUND = 0.2, // the same for its way round the horn, once it is further off
-  TOUCH = 0.2, // and per mm that the first finger's base is off the neck
+  TOUCH = 0.22, // and per mm that the first finger's base is off the neck
+  FIRM = 0.8, // with this much more for the last few of them
+  NEAR = 3,
   SLOTS = 44, // residuals of one finger
-  PAIR = 9,
+  PAIR = 9, // and of two beside each other
   SIDE = 5, // what it costs a free finger to make way to the side
   RISE = 0.05, // and how far it lifts for each mm there is no room for
   LEVER = 0.055, // from its knuckle to where it meets the board (m)
@@ -174,6 +176,7 @@ export class GripSolver {
         from = (j) => rel(hand.thumb.j[j]).map((v, i) => at[i] - v);
       return { at, a: from(0), b: from(1), w };
     });
+    this.seat = hand.seat.map(({ p, at, w }) => ({ palm: rel(p), at, w }));
     this.axes = [hand.radial0, hand.F0, hand.N0].map((v) => [v.x, v.y, v.z]);
     this.pivot = rel(hand.mcp[1].clone().lerp(hand.mcp[2], 0.5));
     if (arm) {
@@ -812,10 +815,16 @@ export class GripSolver {
     r[k++] = 0.9 * hold * x[5];
     // The base of the first finger rests against the neck: the hand feels where
     // it is, and has something to push from. A barre needs it clear of the wood,
-    // and round the horn the body holds the hand.
-    r[k++] = this.T.some((g) => g.barre)
-      ? 0
-      : TOUCH * (1 - up) * over(this.#base() * 1000, 0.5);
+    // a chord holds the hand by itself, and round the horn the body does.
+    const gap = this.#seat() * 1000,
+      off = over(gap, 0.3),
+      few = this.T.filter((g) => g.on && !g.soft).length < 3;
+    r[k++] =
+      gap < 0
+        ? 0.001 * FLESH * gap
+        : this.T.some((g) => g.barre)
+          ? 0
+          : (1 - up) * off * (TOUCH + (few ? FIRM / (1 + off / NEAR) : 0));
     if (this.arm) {
       const hand = this.#turn(this.axes[1]),
         E = this.arm.elbow(...p, ...hand),
@@ -855,22 +864,32 @@ export class GripSolver {
     }
     while (k < this.size) r[k++] = 0;
   }
-  // How far the flesh at the base of the first finger is from the neck
-  #base() {
-    const { a, b } = this.g[0].limbs[0],
-      B = this.c[0].at;
+  // How far the skin at the base of the first finger is from the neck
+  #seat() {
+    const { R, p, wood } = this,
+      g = this.g[0],
+      { joint: J, ang } = this.c[0],
+      [F, N, A] = [g.F, g.N, g.A].map((v) => this.#turn(v)),
+      cp = cos(ang.phi),
+      sp = sin(ang.phi),
+      ct = cos(ang.t1),
+      st = sin(ang.t1);
     let gap = 1;
-    for (const u of [0, 0.12, 0.25, 0.4])
-      gap = min(
-        gap,
-        this.wood.neckGap(
-          B[0] + (B[3] - B[0]) * u,
-          B[1] + (B[4] - B[1]) * u,
-          B[2] + (B[5] - B[2]) * u,
-        ) -
-          a.thick -
-          (b.thick - a.thick) * u,
-      );
+    for (const { palm, at, w } of this.seat) {
+      const u = at[0] * ct - at[1] * st,
+        n = at[0] * st + at[1] * ct,
+        along = u * cp - at[2] * sp,
+        side = u * sp + at[2] * cp,
+        // part of it moves with the finger, the rest with the palm
+        on = (m) =>
+          w * (J[m] + F[m] * along + A[m] * side + N[m] * n) +
+          (1 - w) *
+            (R[3 * m] * palm[0] +
+              R[3 * m + 1] * palm[1] +
+              R[3 * m + 2] * palm[2] +
+              p[m]);
+      gap = min(gap, wood.neckGap(on(0), on(1), on(2)));
+    }
     return gap;
   }
   #all(x) {
@@ -917,6 +936,19 @@ export class GripSolver {
       [lo[18 + i], hi[18 + i]] = LIMIT[i];
     }
     const n = vars.length,
+      both = 4 * SLOTS,
+      thumb = both + PAIRS.length * PAIR,
+      // The residuals that a variable has a say in: the wrist in all of them, a
+      // finger in its own and those beside others. The rest stay zero.
+      says = vars.map((k) => {
+        if (k < 6) return [[0, size]];
+        if (k > 17 && k < 23) return [[thumb, this.palmAt]];
+        const at = SLOTS * (k > 22 ? k - 23 : ((k - 6) / 3) | 0);
+        return [
+          [at, at + SLOTS],
+          [both, thumb],
+        ];
+      }),
       J = Array.from({ length: n }, () => new Float64Array(size)),
       M = Array.from({ length: n }, () => new Float64Array(n + 1)),
       g = new Float64Array(n),
@@ -945,7 +977,8 @@ export class GripSolver {
           }
         }
         const { r } = this;
-        for (let i = 0; i < size; i++) j[i] = (r[i] - base[i]) / step;
+        for (const [from, to] of says[v])
+          for (let i = from; i < to; i++) j[i] = (r[i] - base[i]) / step;
         x[k] = was;
         // put the other parts back for the next variable
         if (k === 5) this.#all(x);
@@ -955,16 +988,15 @@ export class GripSolver {
         }
       }
       for (let a = 0; a < n; a++) {
-        const p = J[a];
-        let s = 0;
-        for (let i = 0; i < size; i++) s += p[i] * base[i];
-        g[a] = s;
-        for (let b = 0; b <= a; b++) {
-          const q = J[b];
-          let t = 0;
-          for (let i = 0; i < size; i++) t += p[i] * q[i];
-          A[a * n + b] = A[b * n + a] = t;
-        }
+        const p = J[a],
+          sum = (q) => {
+            let t = 0;
+            for (const [from, to] of says[a])
+              for (let i = from; i < to; i++) t += p[i] * q[i];
+            return t;
+          };
+        g[a] = sum(base);
+        for (let b = 0; b <= a; b++) A[a * n + b] = A[b * n + a] = sum(J[b]);
       }
       let better = false,
         gain = 0;

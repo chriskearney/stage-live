@@ -11,6 +11,7 @@ const V = THREE.Vector3,
   { abs, min, max } = Math,
   mix = (a, b, t) => a + (b - a) * t;
 const PRESS = 0.0008, // how far a fingertip gives way to a string (m)
+  SOFT = 0.0012, // and the palm to the edge of the neck (m)
   SHIFT = 2.2, // frets from which the hand leaves its place instead of stretching
   MASS = 48, // ms before and after over which its path is averaged
   LEAVE = 90, // ms for a finger to get off a string
@@ -47,6 +48,12 @@ export class Fretting {
     this.ahead = new GripSolver(hand, neck, wood, arm);
     this.ahead.cache = this.solver.cache;
     this.palm = [...hand.skin, ...hand.back, ...hand.edge];
+    // and the skin beside the neck that moves with it
+    this.near = [
+      ...hand.skin,
+      ...hand.seat.filter((s) => s.w < 0.5).map((s) => s.p),
+      ...hand.web.filter((s) => s.w[0] > 0.6).map((s) => s.p),
+    ];
   }
   // `line`: what each finger does (timeline.js), `home(t)`: the hand's position
   load(line, home) {
@@ -703,13 +710,24 @@ export class Fretting {
     way.p.copy(best.p);
     return best;
   }
-  // The palm goes round the horn of the body, not through it: out along the
-  // surface, the deepest spots first.
+  // On its way the palm slides along the neck and goes round the horn of the
+  // body, not through them.
   #clear({ p, q }) {
-    if (p.x > 0.36) return;
     const { hand, wood } = this,
       e = 0.0005,
-      palm = this.palm.map((s) => s.clone().sub(hand.W0).applyQuaternion(q));
+      turned = (list) =>
+        list.map((s) => s.clone().sub(hand.W0).applyQuaternion(q)),
+      near = turned(this.near);
+    for (let pass = 0; pass < 3; pass++) {
+      const deep = max(
+        ...near.map((s) => wood.neckIn(s.x + p.x, s.y + p.y, s.z + p.z)),
+      );
+      if (deep <= SOFT) break;
+      p.y -= deep - SOFT;
+    }
+    if (p.x > 0.36) return;
+    // Out along the surface of the body, the deepest spots first
+    const palm = turned(this.palm);
     for (let pass = 0; pass < 6; pass++) {
       const out = new V();
       let all = 0;
@@ -864,8 +882,12 @@ export class Fretting {
       if (abs(gap) < 5e-5) break;
       tip.addScaledVector(out(tip), -min(gap, 0.004));
     }
-    // Only a small correction: round a corner of the body it has no say.
-    tip.lerp(from, smooth((tip.distanceTo(from) - 0.012) / 0.012));
+    // Beside the body only a small correction: round a corner it has no say.
+    tip.lerp(
+      from,
+      smooth((tip.distanceTo(from) - 0.012) / 0.012) *
+        smooth((0.38 - from.x) / 0.03),
+    );
     let o = reach();
     for (let k = 0; k < 4; k++) {
       let deep = 0.0004,

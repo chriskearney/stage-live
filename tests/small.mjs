@@ -263,6 +263,70 @@ try {
     await page.click("[data-to=player]");
     await page.click("#angleBtn");
     await sheet("camera angles");
+    // The words about the arm lie beside the hand, also at the first fret.
+    await page.evaluate(() => {
+      for (const [id, value] of [
+        ["songs", 2],
+        ["follow", 0],
+      ]) {
+        const e = document.getElementById(id);
+        e.value = value;
+        e.dispatchEvent(new Event("change"));
+      }
+      const seek = document.getElementById("seek");
+      seek.value = 2400;
+      seek.dispatchEvent(new Event("input"));
+      document.getElementById("posture").click();
+    });
+    await check("posture");
+    const hidden = await page.evaluate(() => {
+      const h = window.humanStage,
+        r = document.getElementById("badge").getBoundingClientRect(),
+        // the camera of the picture with the arm, and where that is
+        { p, q, fov } = (h.pane ? h : (h.panes?.[1] ?? h)).shown,
+        two = document.querySelector("#stage.split"),
+        c = h.r.domElement.getBoundingClientRect(),
+        cam = h.cam.clone();
+      if (two) return [];
+      cam.position.copy(p);
+      cam.quaternion.copy(q);
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      const { P, elbowL } = h.player;
+      return Object.entries({
+        elbow: elbowL,
+        wrist: P.wristL,
+        knuckle: P["finger3-1L"],
+        ...h.tipsL.map((v) => h.toWorld(v)),
+      }).filter(([, v]) => {
+        const at = v.clone().project(cam),
+          x = c.left + ((at.x + 1) / 2) * c.width,
+          y = c.top + ((1 - at.y) / 2) * c.height;
+        return (
+          x < c.left ||
+          x > c.right ||
+          y < c.top ||
+          y > c.bottom ||
+          (x > r.left && x < r.right && y > r.top && y < r.bottom)
+        );
+      });
+    });
+    assert.deepEqual(hidden, [], pose + ", the arm");
+    // The neck map takes the place of one of two pictures. A picture that was
+    // alone stays.
+    const shows = () =>
+        page.evaluate(() => ({
+          arm: !!document.querySelector("#stage.posture"),
+          two: !!document.querySelector("#stage.split"),
+          map: !document.getElementById("neck").hidden,
+        })),
+      { two, map } = await shows();
+    if (!map) {
+      await page.evaluate(() => document.getElementById("neckToggle").click());
+      await check("posture and neck map");
+      assert.deepEqual(await shows(), { arm: !two, two: false, map: true });
+    }
     await page.context().close();
   }
 

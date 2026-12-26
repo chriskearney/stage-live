@@ -297,7 +297,7 @@ export class Marks {
   // Fitted to a camera just before the picture is taken, `h` pixels high
   aim(cam, view, G, h) {
     const eye = cam.position.clone().applyMatrix4(G.clone().invert()),
-      close = view > 4,
+      close = view > 5,
       to = new V(),
       // Metres that `px` pixels cover at a mark
       least = (s, px) =>

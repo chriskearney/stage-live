@@ -99,9 +99,41 @@ try {
   };
   await checkStart();
 
-  // Every planted fingertip must sit on its string and fret. A page per song.
+  // Every planted fingertip must sit on its string and fret, and the arms must
+  // hold the guitar the way a teacher asks for. A page per song.
   let poses = 0,
     off = 0;
+  // At most this on a guitar, and on a bass with its long neck: usually (four
+  // times out of five), and at the worst moment
+  const EASE = {
+    // the bend of the wrists, in degrees
+    left: [42, 60, 50, 72],
+    right: [36, 42, 44, 48],
+    // cm from where the elbow would hang, and that it leaves its usual place
+    elbow: [17, 19, 19, 21],
+    drift: [9, 11, 18, 22],
+    // mm between the first finger's base and the neck, and the thumb and the wood
+    base: [6, 10, 2, 10],
+    thumb: [0.8, 1.5, 0.8, 1.5],
+  };
+  const checkPosture = (moments, bass, label) => {
+    const usual = {};
+    for (const [k, limits] of Object.entries(EASE)) {
+      const all = moments
+        .map((m) => m[k])
+        .filter((v) => v !== null)
+        .sort((a, b) => a - b);
+      if (all.length < 8) continue;
+      const at = [all[(all.length * 0.8) | 0], all.at(-1)],
+        [most, worst] = limits.slice(bass ? 2 : 0);
+      usual[k] = at.map((v) => +v.toFixed(1));
+      assert(
+        at[0] <= most && at[1] <= worst,
+        [label, k, "is out of its range:", ...usual[k]].join(" "),
+      );
+    }
+    if (process.env.SHOW) console.log(label, JSON.stringify(usual));
+  };
   const checkSong = async (i) => {
     const page = await open();
     await openSong(i, page);
@@ -118,7 +150,57 @@ try {
       );
       const r = await page.evaluate(() => {
         const h = window.humanStage,
-          errs = [];
+          errs = [],
+          moments = [],
+          { player } = h,
+          { hand, keys } = h.fret,
+          { wood } = h.guitar,
+          // Measured on the bones and the skin of the finished picture
+          measure = (t) => {
+            const { P, elbowL } = player,
+              { handL, handR } = h,
+              held = h.on.filter((c) => c && !c.helps),
+              { home } =
+                keys[
+                  Math.max(
+                    0,
+                    keys.findLastIndex((k) => k.t <= t),
+                  )
+                ],
+              bend = (s) => {
+                const wrist = P["wrist" + s],
+                  arm = wrist.clone().sub(player["elbow" + s]),
+                  knuckles = P["finger2-1" + s]
+                    .clone()
+                    .lerp(P["finger4-1" + s], 0.5);
+                return (knuckles.sub(wrist).angleTo(arm) * 180) / Math.PI;
+              },
+              place = (v) =>
+                v.sub(hand.W0).applyQuaternion(handL.q).add(handL.p),
+              skin = hand.seatAt(handL.ang[0]).map(place),
+              ball = place(hand.thumbAt(handL.thumb.q, hand.thumb.S)),
+              S = P.upperarm01L;
+            return {
+              left: bend("L"),
+              right: bend("R"),
+              elbow: Math.hypot(elbowL.x - S.x, elbowL.z - S.z) * 100,
+              at: elbowL.toArray(),
+              // It has something to push from where one or two fingers play.
+              base:
+                held.length > 0 &&
+                held.length < 3 &&
+                held.every((c) => !c.barre) &&
+                home >= 3 &&
+                home < 15
+                  ? Math.min(...skin.map((p) => wood.neckGap(...p))) * 1000
+                  : null,
+              // Above that it has nothing to stand on.
+              thumb:
+                home < 15
+                  ? Math.abs(wood.gap(...ball) - hand.thumb.r) * 1000
+                  : null,
+            };
+          };
         while (!h.prepare(50));
         for (const c of h.tl.all) {
           if (c.helps) continue;
@@ -130,9 +212,20 @@ try {
           for (const t of new Set(at)) {
             h.update(t);
             errs.push(h.stats.err);
+            moments.push(measure(t));
           }
         }
+        // The elbow stays about where it is while the forearm swings.
+        const middle = [0, 1, 2].map(
+          (k) =>
+            moments.map((m) => m.at[k]).sort((a, b) => a - b)[
+              moments.length >> 1
+            ],
+        );
+        for (const m of moments)
+          m.drift = Math.hypot(...m.at.map((v, k) => v - middle[k])) * 100;
         return {
+          ...{ moments, bass: h.neck.bass },
           n: errs.length,
           off: errs.filter((e) => e > 0.002).length,
           max: Math.max(...errs),
@@ -144,6 +237,7 @@ try {
         r.max < 0.009,
         "a fingertip is " + r.max * 1000 + " mm off its note",
       );
+      checkPosture(r.moments, r.bass, "song " + i + " part " + j);
     }
     await page.close();
   };
@@ -316,7 +410,8 @@ E|--------------------------------|`,
     if (process.env.SHOW) console.log(i, j, JSON.stringify(r));
     // In mm, at the worst moment and for most of the time
     for (const [k, most, usual] of [
-      ["neck", 2.5, 1.5],
+      // (soft skin gives way where the hand holds the neck)
+      ["neck", 2.5, 2],
       ["body", 3.5, 1.5],
       ["arm", 1, 1],
       ["cross", 5.5, 1.5],
@@ -509,6 +604,58 @@ E|--------------------------------|`,
   await frame();
   assert(await marks());
 
+  // Posture: the arm beside the back of the neck, a light where they hold each
+  // other, and a word about what the arm does
+  const lights = () =>
+      page.evaluate(() => {
+        const { lit } = window.humanStage.touch;
+        return lit.value.filter((v) => v > 0.5).length;
+      }),
+    words = () => page.locator("#badge").innerText(),
+    shift = await page.evaluate(() => {
+      const { keys } = window.humanStage.fret,
+        i = keys.findIndex(
+          (k, i) =>
+            i &&
+            Math.abs(k.home - keys[i - 1].home) > 3 &&
+            k.t - keys[i - 1].t > 200,
+        );
+      return { t: keys[i].t, to: Math.round(keys[i].home) };
+    });
+  await page.click("#posture");
+  await page.waitForFunction(() => window.humanStage.area?.[0] > 0);
+  assert((await lights()) > 1, "the hand rests on the neck");
+  await seek(shift.t - 150);
+  await frame();
+  assert.match(await words(), new RegExp("^Shift to fret " + shift.to));
+  await fingering();
+  await frame();
+  assert.equal(await lights(), 0);
+  await fingering();
+  // While it plays, every word stays long enough to be read.
+  await seek(0);
+  await page.click("#play");
+  const stays = await page.evaluate(async () => {
+    const badge = document.getElementById("badge"),
+      from = performance.now(),
+      changes = [];
+    let was = badge.textContent;
+    while (performance.now() < from + 5500) {
+      await new Promise(requestAnimationFrame);
+      if (badge.textContent === was) continue;
+      was = badge.textContent;
+      changes.push(performance.now());
+    }
+    return changes.slice(1).map((t, i) => t - changes[i]);
+  });
+  await page.click("#play");
+  assert(stays.length && stays.every((ms) => ms > 1500), "too quick: " + stays);
+  // The neck from behind on its own has the light as well.
+  await page.click("#behind");
+  await frame();
+  assert((await lights()) > 1);
+  assert.doesNotMatch(await words(), /arm/);
+
   // On a folded phone the two pictures still stand side by side.
   const size = page.viewportSize();
   await page.setViewportSize({ width: 669, height: 867 });
@@ -533,7 +680,9 @@ E|--------------------------------|`,
   await frame();
 
   // Views and the robot fallback
-  for (const id of ["closeup", "pick", "behind", "eyes", "wide", "xray"])
+  for (const id of [
+    ...["closeup", "pick", "behind", "eyes", "posture", "wide", "xray"],
+  ])
     await page.click("#" + id);
   await frame();
   assert.deepEqual(await picture(), [0, 1], "one picture fills the stage");
@@ -541,7 +690,7 @@ E|--------------------------------|`,
   // One-click focus drops any orbit, picks the shot from the music and settles
   const settled = () =>
     page.waitForFunction(
-      () => window.humanStage.shown.view > 4 && !window.humanStage.moving,
+      () => window.humanStage.shown.view > 5 && !window.humanStage.moving,
     );
   const bend = await page.evaluate(() => {
     const h = window.humanStage,

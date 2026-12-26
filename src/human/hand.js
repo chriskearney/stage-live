@@ -122,6 +122,15 @@ export class Hand {
     out[2] = out[1].clone().multiply(fl(this.flexSign(i) * g_.t3));
     return out;
   }
+  // The skin at the first finger's base (`seat`, flesh.js), which moves partly
+  // with the finger and partly with the palm
+  seatAt(ang) {
+    const { p1 } = this.fingers[0],
+      [turn] = this.fingerDeltas(0, ang, new Q(), []);
+    return this.seat.map(({ p, w }) =>
+      p.clone().lerp(p.clone().sub(p1).applyQuaternion(turn).add(p1), w),
+    );
+  }
   flexSign() {
     return 1;
   } // a = f x n, so +angle about a carries f into n

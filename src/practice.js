@@ -493,7 +493,7 @@ addEventListener("keydown", (e) => {
     "-": () => setSpeed(speed - 0.05),
     "=": () => setSpeed(speed + 0.05),
     m: () => flip("click"),
-    f: () => focusOn(5),
+    f: () => focusOn(6),
     n: () => neckFits() && $("neckToggle").click(),
   }[e.key.toLowerCase()];
   if (act && !e.repeat) act();

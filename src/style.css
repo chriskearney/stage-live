@@ -2321,6 +2321,15 @@ dialog textarea {
   left: calc(var(--split) + 14px);
   top: 14px;
 }
+/* What the arm does stands above it where the picture is tall, or beside it. */
+[data-deck="player"] #stage.posture:not(.split) #badge {
+  max-width: calc(100% - 28px - var(--neck, 0px));
+}
+[data-deck="player"] #stage.posture.beside:not(.split) #badge {
+  left: auto;
+  right: calc(10px + var(--neck, 0px));
+  max-width: calc(40% - 0.4 * var(--neck, 0px));
+}
 #stage.split.over::after {
   inset: var(--split) 3px auto;
   width: auto;
@@ -2428,6 +2437,14 @@ dialog textarea {
 
 /* Smaller windows */
 @media (max-width: 1180px) {
+  /* All the views on one line, beside the neck map as well */
+  #views .row {
+    gap: 4px;
+  }
+  [data-deck="player"] #stage #views button {
+    padding: 0 7px;
+    font-size: 14px;
+  }
   #phraseNav {
     flex-basis: 380px;
   }

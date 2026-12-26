@@ -341,11 +341,13 @@ export class GuitarModel {
       this.runs = s.runs;
       this.ends = s.ends;
       this.dress = (flat, shine) => s.dress(flat, shine);
+      this.held = [s.m.maple, s.m.board, s.m.paint];
     } else {
       neck.kind === "acoustic" ? this.#acoustic() : this.#body();
       this.#neckMesh();
       this.#head();
       neck.kind === "acoustic" ? this.#pinBridge() : this.#hardware();
+      this.held = [this.maple, this.boardMat, this.body.material];
       const front = BODY_TOP + (neck.kind === "acoustic" ? 0.0035 : 0);
       this.wood = new Wood(neck, {
         // without the notch for the neck

@@ -29,14 +29,14 @@ const angleNow = () =>
       : 0
     : deck === "player"
       ? // Where two pictures do not fit, the hand is the one to learn from.
-        splitOn() || (split && layout)
-        ? Math.max(5, angle)
+        angle !== 5 && (splitOn() || (split && layout))
+        ? Math.max(6, angle)
         : angle
       : deck === "practice"
-        ? 9
+        ? 10
         : tuning()
-          ? 11
-          : 10;
+          ? 12
+          : 11;
 function setDeck(name) {
   if (!DECKS.includes(name)) name = "practice";
   if (deck === "training" && name !== deck) leaveTraining();
@@ -425,7 +425,7 @@ const moveName = (e) => {
   return e[4] < 0 ? "PALM MUTE" : "";
 };
 function drawGuide(changed = false) {
-  const n = view > 8 && neckNow(),
+  const n = view > 9 && neckNow(),
     key = [!!n, view, pos, si, fi, bypass, playing, deck, flipped]
       .concat(film.clientWidth, film.clientHeight, human?.look?.x)
       .concat(slipSpots().map(({ s, f }) => s + "/" + f))
@@ -434,9 +434,9 @@ function drawGuide(changed = false) {
   filmKey = key;
   const [w, h] = fresh(film, filmPen);
   if (!n) return;
-  if (view === 11) return drawPegs(filmPen, w, h);
+  if (view === 12) return drawPegs(filmPen, w, h);
   const g = filmPen,
-    whole = view === 10,
+    whole = view === 11,
     line = Math.round(neckHead() * 0.55), // where the fret numbers stand
     { live, held, bars, ahead, mutes, home } = handNow(2),
     place = (s, f, push = 0) => {

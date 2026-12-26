@@ -253,6 +253,21 @@ export class Picking {
       );
     return least;
   }
+  // Points of the forearm's skin, all the way round, for a wrist at `p`
+  skin(p) {
+    const { E } = this.arm,
+      f = p.clone().sub(E).normalize(),
+      a = new V(0, 0, 1).cross(f).normalize(),
+      b = f.clone().cross(a);
+    return [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].flatMap((t) =>
+      [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
+        E.clone()
+          .lerp(p, t)
+          .addScaledVector(a, forearm(t) * Math.cos((i * Math.PI) / 4))
+          .addScaledVector(b, forearm(t) * Math.sin((i * Math.PI) / 4)),
+      ),
+    );
+  }
   // How far the elbow swings out for a wrist at `p`, so that the forearm lies on
   // the edge of the body and not in it
   #lie(p, lo = 0, hi = 2) {

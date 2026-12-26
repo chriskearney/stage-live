@@ -36,7 +36,10 @@ The page looks like a machine of metal, valves and tape. The half circle at the 
 3. Read **Now** and **Next** for the finger, string, fret, pick direction and technique. The arrow keys step one note at a time.
 4. In **Player**, press **Focus hand** (`F`) at any time. It clears whatever you have dragged or zoomed and picks the angle that shows the current move best. **Bend**, **Fast run** and **Chord** hold one angle. The **Neck map** (`N`) shows the same fingers on an upright neck: orange is sounding, brown stays down, teal rings come next, and a dashed ring marks how far a bend must go. Click the map for the whole neck.
 5. **Split** shows the player and the hand together. **Player's eyes** is the view you have of your own hands, **Behind neck** shows the thumb, and **See-through** shows the strings under the fingers.
-6. To play along with a real recording, open **Tools**, switch Simulation to **Local recording** and choose your audio file. When a bar begins, enter its number and press **Starts now**. Two or more points follow a band whose tempo drifts.
+6. **Posture** is for what a tab leaves out: what your arm does. It shows the whole arm beside the back of the neck. The elbow stays near the ribs while the forearm swings from fret to fret. Rings of light mark where the thumb and the base of the first finger hold the neck, and a line says what the arm does now, for a shift, a barre, a bend or vibrato. If something hurts, stop and ask a teacher.
+7. To play along with a real recording, open **Tools**, switch Simulation to **Local recording** and choose your audio file. When a bar begins, enter its number and press **Starts now**. Two or more points follow a band whose tempo drifts.
+
+![The Posture view: the whole arm beside the back of the neck, with rings of light where the thumb and the first finger hold it](docs/posture.png)
 
 ## Tune for the song
 

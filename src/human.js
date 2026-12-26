@@ -18,10 +18,18 @@ const humanSuits = () =>
 const stacked = () => stage.clientWidth <= 600 && stage.clientHeight > 420,
   splitFits = () =>
     deck === "player" && humanFits() && (stage.clientWidth > 600 || stacked()),
-  splitOn = () => split && splitFits(),
+  // Posture shows the arm beside the back of the neck.
+  postureOn = () => deck === "player" && angle === 5 && humanFits(),
+  splitOn = () => (split || postureOn()) && splitFits(),
   // The player gets the room the guitar needs, the close-up the rest.
-  splitAt = () =>
-    Math.round(stacked() ? hh * 0.46 : Math.min(ww * 0.42, hh * 1.2));
+  splitAt = () => {
+    const half = postureOn();
+    return Math.round(
+      stacked()
+        ? hh * (half ? 0.5 : 0.46)
+        : Math.min(ww * (half ? 0.5 : 0.42), hh * 1.2),
+    );
+  };
 // The neck of the part being followed. Parts with the same tuning share one.
 function neckNow() {
   if (!humanFits()) return null;
@@ -66,7 +74,7 @@ function humanDraw() {
     live: playing || jam ? 1 : 0.55,
     pins: $("fingerGuide").classList.contains("on"),
     xray,
-    flat: view === 10 ? "whole" : view > 8,
+    flat: view === 11 ? "whole" : view > 9,
   });
   const two = splitOn(),
     at = two ? splitAt() : 0,
@@ -82,31 +90,49 @@ function humanDraw() {
         ];
   if (two && at !== splitLine)
     stage.style.setProperty("--split", (splitLine = at) + "px");
-  if (two) human.render(0, { ...aside, dt, pane: 1, area: first });
+  if (two)
+    human.render(view === 5 ? 5 : 0, { ...aside, dt, pane: 1, area: first });
   const gliding = two && human.moving;
-  human.render(view, {
+  human.render(two && view === 5 ? 3 : view, {
     ...{ az, el, zoom, panX, panY, dt, w: ww, h: hh },
-    ...{ spans: view === 9 && neckReach(), whole: wholeNeck, flip: flipped },
+    ...{ spans: view === 10 && neckReach(), whole: wholeNeck, flip: flipped },
     ...{ head: neckHead(), foot: neckFoot(), area: two && second },
     // On a small screen every inch goes to the frets in use.
     ...{ least: layout ? 0.32 : 0.42, centred: !!layout },
-    ...(view === 11 ? pegRoom() : {}),
+    ...(view === 12 ? pegRoom() : {}),
   });
+  if (view === 5) postureCue();
   human.moving ||= gliding || pads;
   // Keep drawing while the camera is still travelling.
   if (human.moving) lastFrame = "";
-  if (view === 5 && human.kind !== kindShown) focusButtons();
+  if (view === 6 && human.kind !== kindShown) focusButtons();
 }
-/* One-click focus: view 5 picks the angle from the music, 6 to 8 fix it. */
+// Posture says what the arm does now, each time for long enough to be read.
+let armWords = [],
+  armWordsAt = 0;
+function postureCue() {
+  const next = human.cue(),
+    now = performance.now(),
+    badge = $("badge");
+  if (!playing || (next[0] !== armWords[0] && now - armWordsAt > 1700)) {
+    armWords = next;
+    armWordsAt = now;
+  }
+  const line = document.createElement("small");
+  line.textContent = armWords[1];
+  badge.replaceChildren(armWords[0], line);
+  badge.hidden = false;
+}
+/* One-click focus: view 6 picks the angle from the music, 7 to 9 fix it. */
 const focusIds = ["focusHand", "focusBend", "focusRun", "focusChord"];
 let kindShown = "";
 function focusButtons() {
   kindShown = human?.kind;
   focusIds.forEach((id, i) => {
-    $(id).classList.toggle("on", view === i + 5);
+    $(id).classList.toggle("on", view === i + 6);
     $(id).classList.toggle(
       "now",
-      view === 5 && i > 0 && ["bend", "run", "chord"][i - 1] === kindShown,
+      view === 6 && i > 0 && ["bend", "run", "chord"][i - 1] === kindShown,
     );
   });
 }
@@ -118,7 +144,7 @@ function focusOn(i) {
   reset(); // drop any orbit, pan or zoom
   human.recentre();
 }
-focusIds.forEach((id, i) => ($(id).onclick = () => focusOn(i + 5)));
+focusIds.forEach((id, i) => ($(id).onclick = () => focusOn(i + 6)));
 startHuman()
   .catch((e) => {
     console.error(e);
@@ -132,12 +158,15 @@ function humanButtons() {
   const fits = humanFits();
   $("look").hidden = !human || bandView || k > 1 || !!song?.micro;
   $("look").classList.toggle("on", humanOn);
-  for (const id of ["behind", "eyes", "xray", "focus"]) $(id).hidden = !fits;
+  for (const id of ["behind", "eyes", "posture", "xray", "focus"])
+    $(id).hidden = !fits;
   const two = splitOn() && !bandView;
   $("split").hidden = !splitFits();
-  $("split").classList.toggle("on", two);
+  $("split").classList.toggle("on", two && split);
   stage.classList.toggle("split", two);
   stage.classList.toggle("over", two && stacked());
+  stage.classList.toggle("posture", postureOn());
+  stage.classList.toggle("beside", postureOn() && !two && ww > WIDE * hh);
   if (fits) $("hands").hidden = true;
   else if (k < 3) $("hands").hidden = false;
   focusButtons();
@@ -146,7 +175,7 @@ $("split").onclick = () => {
   setBand(false);
   split = true;
   keep("split", "on");
-  angle = 5;
+  angle = 6;
   reset();
 };
 $("look").onclick = () => {

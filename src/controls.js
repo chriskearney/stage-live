@@ -52,7 +52,7 @@ $("speed").oninput = (e) => setSpeed(+e.target.value);
 $("seek").oninput = (e) => seek(+e.target.value);
 $("jump").onchange = (e) => seek(+e.target.value);
 $("reset").onclick = reset;
-const buttons = [$("wide"), $("closeup"), $("pick"), $("behind"), $("eyes")];
+const buttons = ["wide", "closeup", "pick", "behind", "eyes", "posture"].map($);
 buttons.forEach(
   (b, i) =>
     (b.onclick = () => {

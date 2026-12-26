@@ -918,9 +918,11 @@
   :is(#menu, #angles) {
     width: min(570px, 94vw);
   }
-  #menuKeys,
-  #angles #views {
+  #menuKeys {
     grid-template-columns: repeat(5, 1fr);
+  }
+  #angles #views {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 @media (max-height: 719px) {

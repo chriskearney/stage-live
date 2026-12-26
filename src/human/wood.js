@@ -61,14 +61,20 @@ export class Wood {
   // How far the palm is in the way: it stays on the treble side of the neck and
   // under the strings. Points deep in the wood always go back to that side.
   palmIn(x, y, z) {
+    const neck = this.neckIn(x, y, z);
+    // Beside the body's outline there is nothing in the way.
+    return x < 0.36 && this.rim(x, y) < OFF
+      ? Math.max(neck, OFF - this.bodyGap(x, y, z))
+      : neck;
+  }
+  neckIn(x, y, z) {
     const n = this.neck,
       w = n.width(clamp(x, 0.16, n.scale)) / 2,
       deep = Math.min(z + n.depth(x), 0.005 - z),
-      aside = y + w,
-      wood = x < 0.36 ? Math.max(0, OFF - this.bodyGap(x, y, z)) : 0;
-    if (deep <= 0 || aside <= 0) return wood;
+      aside = y + w;
+    if (deep <= 0 || aside <= 0) return 0;
     const k = Math.min(1, deep / 0.006);
-    return Math.max(wood, aside * k * k * (3 - 2 * k));
+    return aside * k * k * (3 - 2 * k);
   }
   // Distance to the body's outline, seen from the front
   rim(x, y) {

@@ -35,7 +35,8 @@ function neckFrame() {
 $("neckToggle").onclick = () => {
   neckOn = neckBox.hidden;
   if (neckOn && stage.clientWidth <= 860) {
-    if (layout && split) angle = 5;
+    if (angle === 5) angle = splitFits() ? 3 : 5;
+    else if (layout && split) angle = 6;
     split = false;
   }
   dirty = true;

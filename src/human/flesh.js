@@ -204,6 +204,27 @@ export function fleshOut(hand, rest, skin) {
     }),
     60,
   ).map((i) => ({ p: skin.at(i), w: skin.weight(i, bone(1)) }));
+  // The base of the first finger, where the neck rests: how far along the
+  // finger, towards the palm and to the side, and how much moves with the finger
+  const first = hand.fingers[0],
+    from = (i) => {
+      const d = skin.at(i).sub(first.p1);
+      return [d.dot(first.f), d.dot(first.n), d.dot(first.a)];
+    },
+    own = (i) => skin.weight(i, `finger2-1${side}`);
+  hand.seat = spread(
+    all.filter((i) => {
+      const [u, n, s] = from(i);
+      return (
+        u > -0.02 &&
+        u < 0.026 &&
+        s < 0.006 &&
+        (n > 0.006 || s < -0.006) &&
+        share(i, palm) + own(i) > 0.9
+      );
+    }),
+    30,
+  ).map((i) => ({ p: skin.at(i), at: from(i), w: own(i) }));
   // The web between thumb and first finger is a thin ridge that rides right
   // under the neck, so it gets points of its own.
   const web = all.filter(
