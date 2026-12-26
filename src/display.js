@@ -185,13 +185,12 @@ function drawDisplay() {
   const [pa, pb] = shownPassage();
   let label = -99;
   for (let i = Math.max(0, ix(song.bars, t0)); i < song.bars.length; i++) {
-    const [start, beats] = song.bars[i],
-      end = barEnd(i);
+    const [start, beats] = song.bars[i];
     if (start > t1) break;
-    const room = (x(end) - x(start)) / beats;
-    for (let b = 0; b < beats; b++) {
-      const at = start + ((end - start) * b) / beats,
-        u = x(at),
+    const room = (x(barEnd(i)) - x(start)) / beats;
+    // A bar line, also where a pickup starts between two beats
+    for (const [at, b] of [[start, 0], ...beatsOf(i).filter((b) => b[1])]) {
+      const u = x(at),
         inside = at >= pa - 1 && at < pb - 1;
       g.fillStyle = b ? "#ffffff0c" : "#ffffff2b";
       g.fillRect(u, b ? RULER : RULER - 7, 1, h - RULER);
@@ -582,10 +581,10 @@ const timeAt = (px) =>
   plan.t0 + ((px - GUTTER) / (plan.w - GUTTER - EDGE)) * (plan.t1 - plan.t0);
 // Pull a time onto the nearest beat
 function onBeat(t) {
-  const i = Math.max(0, ix(song.bars, t)),
-    [start, beats] = song.bars[i],
-    gap = (barEnd(i) - start) / beats;
-  return clamp(start + Math.round((t - start) / gap) * gap, 0, song.dur);
+  const i = ix(pulse, t),
+    a = pulse[i]?.[0] ?? 0,
+    b = pulse[i + 1]?.[0] ?? song.dur;
+  return t - a < b - t ? a : b;
 }
 let holding = null;
 const spread = new Map(), // the fingers on the tab: where each one is
@@ -676,11 +675,13 @@ sheet.onpointerup = (e) => {
   audition();
 };
 const beatName = (t) => {
+  if (t > song.dur - 2) return "the end";
   const i = Math.max(0, ix(song.bars, t + 1)),
-    [start, beats] = song.bars[i];
-  return (
-    i + 1 + "." + (Math.round(((t - start) / (barEnd(i) - start)) * beats) + 1)
-  );
+    beats = beatsOf(i);
+  // Ahead of the first beat of a pickup
+  const [, b = song.bars[i][1] - beats.length - 1] =
+    beats[ix(beats, t + 1)] || [];
+  return i + 1 + "." + (b + 1);
 };
 $("mutes").onclick = () => {
   showMutes = !showMutes;

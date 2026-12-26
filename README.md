@@ -32,7 +32,7 @@ The page looks like a machine of metal, valves and tape. The half circle at the 
 ## Learn a riff
 
 1. Pick a part, then a phrase. Every part is cut into phrases of one to four bars, named after what is played. The keys beside the window step from one to the next. Drag along the ruler of the tab to loop anything else, or press `[` and `]` at the first and last bar.
-2. Turn the speed down as far as 20%. **Tools** has **Speed up each pass**, which starts at 60% and gains 5% every time round, a **Count-in**, a **Click** and the riffs that come back in the song.
+2. Turn the speed down as far as 20%. **Tools** has **Speed up each pass**, which starts at 60% and gains 5% every time round, a **Count-in**, a **Click** and the riffs that come back in the song. The click runs on the clock of the sound itself, so it stays on the beat while the page is busy. With wireless headphones the hands wait until you hear the note.
 3. Read **Now** and **Next** for the finger, string, fret, pick direction and technique. The arrow keys step one note at a time.
 4. In **Player**, press **Focus hand** (`F`) at any time. It clears whatever you have dragged or zoomed and picks the angle that shows the current move best. **Bend**, **Fast run** and **Chord** hold one angle. The **Neck map** (`N`) shows the same fingers on an upright neck: orange is sounding, brown stays down, teal rings come next, and a dashed ring marks how far a bend must go. Click the map for the whole neck.
 5. **Split** shows the player and the hand together. **Player's eyes** is the view you have of your own hands, **Behind neck** shows the thumb, and **See-through** shows the strings under the fingers.

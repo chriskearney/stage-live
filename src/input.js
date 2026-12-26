@@ -211,12 +211,21 @@ function listen() {
   });
 }
 // How late your notes arrive, in seconds: learned from your takes and from the
-// timing test, for each input on its own.
-const lateness = () =>
-  +(keep("delay." + ears.name) || keep("delay")) ||
-  (ac.outputLatency || 0.012) + 0.012;
+// timing test, for each input on its own. The way to your ears is a part of it,
+// so it is kept too: with other headphones it is another one.
+const wayOut = () => ac.outputLatency || 0.012;
+function lateness() {
+  const known = keep("delay." + ears.name) || keep("delay") || "",
+    [late, out = wayOut()] = known.split(" ").map(Number),
+    more = wayOut() - out;
+  if (!late) return wayOut() + LOOK + 0.012;
+  return Math.abs(more) > 0.03 ? Math.max(0, late + more) : late;
+}
 const learnLateness = (seconds) =>
-  keep("delay." + ears.name, clamp(seconds, 0, 0.4).toFixed(3));
+  keep(
+    "delay." + ears.name,
+    clamp(seconds, 0, 0.4).toFixed(3) + " " + wayOut().toFixed(3),
+  );
 // The band may keep playing while you record when it cannot be heard back.
 const bandMayPlay = () => isOn("phones") || direct();
 

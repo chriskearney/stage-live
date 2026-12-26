@@ -272,6 +272,8 @@ function audio() {
     for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
     drive();
     studio();
+    // Later there would be no time for it: the first notes are about to start.
+    bank.forEach(unpack);
   }
   ac.resume();
 }
@@ -283,11 +285,21 @@ function revive() {
 }
 for (const sign of ["visibilitychange", "focus", "pointerdown"])
   addEventListener(sign, revive, true);
+// Most recordings begin with the pick touching the string, for up to 40 ms. It is
+// the note itself that has to be on the beat: says how many seconds to skip.
+function attack(sound) {
+  const start = sound.subarray(0, 4800);
+  let top = 0;
+  for (const v of start) top = Math.max(top, Math.abs(v));
+  const note = start.findIndex((v) => Math.abs(v) > top * 0.3);
+  return Math.max(0, note / 32000 - 0.002);
+}
 function unpack(row) {
   if (row.buf) return row.buf;
   let b = ac.createBuffer(1, row[6], 32000);
   b.copyToChannel(window.instrumentData.subarray(row[5], row[5] + row[6]), 0);
   row.buf = b;
+  row.lead = attack(b.getChannelData(0));
   if (row[0] !== 2) {
     let a = b.getChannelData(0),
       hz = freq(row[1] + row[4] / 100),
@@ -418,7 +430,7 @@ function sound(event, when) {
     amount = [1.25, 0.94, 0.45, 0.27, 0.18, 0.1][str];
     pan.pan.value = Math.sin(t * 0.0015 + str) * 0.68;
   } else if (kind === 3) {
-    [s, amount] = keysVoice(label, str, when, dur, env);
+    [s, amount, offset = 0] = keysVoice(label, str, when, dur, env);
     if (label === "Glockenspiel") dur = Math.max(0.39, dur);
   } else {
     let m = dr ? 0 : tune[str] + Math.max(f, 0),
@@ -447,11 +459,12 @@ function sound(event, when) {
     if (!row) return;
     s = ac.createBufferSource();
     s.buffer = unpack(row);
+    offset = row.lead;
     let rate = dr ? rr : 2 ** ((m + detuning - row[1] - row[4] / 100) / 12);
     s.playbackRate.value = rate;
     if (dr) {
       amount = dShape(pad, str, s, when, pan, env, vol);
-      dur = s.buffer.duration / rate;
+      dur = (s.buffer.duration - offset) / rate;
     } else {
       amount = kind ? 0.88 : 0.59;
       fx = !kind && mode === 0;
@@ -483,10 +496,10 @@ function sound(event, when) {
       if (F.a) amount *= F.a === "tapping" ? 0.78 : 1.23;
       if (F.j) {
         amount *= F.j === "P" ? 0.74 : 0.84;
-        offset = detailed ? (F.j === "L" ? 0.091 : 0.044) : 0.019;
+        offset += detailed ? (F.j === "L" ? 0.091 : 0.044) : 0.019;
       }
       if (raw?.resume) {
-        offset = 0.128;
+        offset += 0.128;
         amount *= 0.84;
       }
       if (!bypass || manual)
@@ -599,11 +612,18 @@ const silent = (j) =>
   (!standby && channels[j][1] === 0) ||
   (j === fi && (taping || takeHeard() || (timed() && !live.guide))) ||
   (solo || mode === 1 || deck === "training" ? j !== fi : muted[j]);
-let booked = 0,
+const SOON = 0.03, // seconds until a restart is heard
+  // Notes are handed to the audio clock this many seconds ahead. A page that is
+  // busy for a moment must not hold one up.
+  AHEAD = 0.4;
+let booked = 0, // passes whose notes are all handed over, this one included
+  before = null, // the last pass, which may still be on its way to your ears
   startLocal = 0;
 function silence() {
   clearTimeout(startLocal);
   counted = [];
+  clicked = -1;
+  before = null;
   stopTake();
   endJam();
   clearAmps();
@@ -619,64 +639,107 @@ function silence() {
   voices.clear();
   local.pause();
 }
+// The passes through the passage, from the one that is played: when each starts
+// on the audio clock, from where and how fast
+function* passes() {
+  let pass = [started, anchor, speed];
+  while (true) {
+    yield pass;
+    if (!repeat || taping || hi - lo < 20) return;
+    const [at, from, pace] = pass;
+    pass = [at + (hi - from) / 1000 / pace, lo, rampUp(pace)];
+  }
+}
+// Where the music is at a moment of the audio clock
+function songAt(time) {
+  const [at, from, pace] =
+    before && time < started ? before : [started, anchor, speed];
+  return from + Math.max(0, time - at) * 1000 * pace;
+}
+// Where it will be when a restart is heard. Go on from there after a change, and
+// the beat goes on as well.
+function here() {
+  if (!playing || mode === 2) return pos;
+  const t = songAt(ac.currentTime + SOON);
+  if (t < hi) return t;
+  return repeat && !taping ? lo + ((t - hi) % (hi - lo)) : hi - 1;
+}
+const goOn = () => seek(here());
+
+/* The picture keeps to what you hear. A sound takes a moment from the audio
+   clock to your ears: hardly any from a speaker, but a fifth of a second with
+   wireless headphones. */
+const LOOK = 0.012, // the two compressors look 6 ms ahead each
+  latency = () =>
+    LOOK + Math.min(3, (ac.baseLatency || 0) + (ac.outputLatency || 0));
+let lag = 0, // how long the picture waits
+  aim = 0;
+function followLag() {
+  // The picture takes a while to show as well.
+  const late = Math.max(0, latency() - 0.025);
+  if (Math.abs(late - aim) > 0.02) aim = late;
+  // Headphones that come in halfway only slow it down for a second.
+  lag =
+    playing && (before || ac.currentTime > started + aim)
+      ? lag + clamp(aim - lag, -0.002, 0.002)
+      : aim;
+}
+
+function over() {
+  pause();
+  pos = hi - 1;
+  showPlay("again");
+  if (taping) endTake();
+  else liveEnded();
+}
 function tick() {
   if (!playing) return;
-  let now =
-    mode === 2
-      ? audioToChart(local.currentTime)
-      : anchor + Math.max(0, ac.currentTime - started) * 1000 * speed;
-  if (now >= hi) {
-    if (!repeat || taping) {
-      pause();
-      pos = hi - 1;
-      showPlay("again");
-      if (taping) endTake();
-      else liveEnded();
-      return;
-    }
-    if (mode === 2) {
-      if (loopPassed()) return;
-      seek(lo + ((now - hi) % (hi - lo)));
-      return;
-    }
-    if (loopPassed()) return;
+  if (mode === 2) return tickAlong();
+  const now = ac.currentTime;
+  let [, next] = passes();
+  while (next && next[0] <= now) {
+    before = [started, anchor, speed];
+    [started, anchor] = next;
+    showSpeed(next[2]);
     tapLast = null;
-    let n = Math.floor((now - lo) / (hi - lo));
-    started += (hi - anchor + (n - 1) * (hi - lo)) / 1000 / speed;
-    anchor = lo;
-    now = lo + ((now - lo) % (hi - lo));
     playTake(started, lo);
-    head = ix(queue, (booked >= n ? hi : lo) - 0.001) + 1;
-    booked = Math.max(0, booked - n);
+    if (booked) booked--;
+    else head = ix(queue, lo - 0.001) + 1;
+    [, next] = passes();
   }
-  pos = Math.max(0, now);
-  if (mode === 2) return;
-  let until = now + 185 * speed;
-  while (head < queue.length && queue[head][0] < Math.min(hi, until)) {
-    let e = queue[head++];
-    if (e[0] >= now - 65 && !booked)
-      sound(
-        e,
-        Math.max(ac.currentTime, started + (e[0] - anchor) / 1000 / speed),
-      );
+  pos = songAt(now - lag);
+  if (pos >= hi) {
+    if (!next) return over();
+    pos = hi - 1;
   }
-  if (repeat && !taping && until >= hi) {
-    while (booked === 0 || hi + (booked - 1) * (hi - lo) < until) {
-      let cycle = hi + booked * (hi - lo);
-      if (cycle >= until) break;
-      for (
-        let i = ix(queue, lo - 0.001) + 1;
-        i < queue.length && queue[i][0] < hi;
-        i++
-      )
-        sound(
-          queue[i],
-          started + (cycle - anchor + queue[i][0] - lo) / 1000 / speed,
-        );
-      booked++;
+  bookClicks();
+  let n = 0;
+  for (const [at, from, pace] of passes()) {
+    if (n++ < booked) continue;
+    if (at > now + AHEAD) return;
+    for (; queue[head]?.[0] < hi; head++) {
+      const when = at + (queue[head][0] - from) / 1000 / pace;
+      if (when > now + AHEAD) return;
+      if (when < now - 0.065) continue;
+      const was = speed;
+      speed = pace;
+      sound(queue[head], Math.max(now, when));
+      speed = was;
     }
-    if (booked) head = ix(queue, hi - 0.001) + 1;
+    booked = n;
+    head = ix(queue, lo - 0.001) + 1;
   }
+}
+// Along with a recording: its own clock says what is heard.
+function tickAlong() {
+  const now = audioToChart(local.currentTime);
+  if (now < hi) {
+    pos = Math.max(0, now);
+    return bookClicks();
+  }
+  if (!repeat) return over();
+  showSpeed(rampUp(speed));
+  seek(lo + ((now - hi) % (hi - lo)));
 }
 
 setInterval(tick, 22);
@@ -734,21 +797,22 @@ function seek(t, preview = false, count = false) {
     local.playbackRate = speed;
     local.currentTime = Math.max(0, chartToAudio(pos));
     if (!playing) return;
-    const wait = count ? countBar() : 0;
-    started = ac.currentTime + wait;
+    started = count ? countBar() : ac.currentTime;
     startLocal = setTimeout(
       () =>
         local.play().catch((e) => {
           if (e.name !== "AbortError") pause();
         }),
-      wait * 1000,
+      (started - ac.currentTime) * 1000,
     );
     return;
   }
   if (playing) {
-    const wait = count ? countBar() : 0;
+    const at = (started = count ? countBar() : ac.currentTime + SOON);
+    anchor = pos;
+    bookClicks();
     // Resume held strings without re-triggering their pick transient.
-    for (let i = head - 1; !wait && i >= 0 && queue[i][0] > pos - 8000; i--) {
+    for (let i = head - 1; !count && i >= 0 && queue[i][0] > pos - 8000; i--) {
       let [t, l, str, f, v, fx, j] = queue[i],
         left = t + l - pos;
       if (
@@ -768,10 +832,8 @@ function seek(t, preview = false, count = false) {
             h * 50,
             2 * lineAt(fx[key], u + ((1 - u) * h) / 20),
           ]).flat();
-      sound([pos, left, str, f, v, r, j], ac.currentTime + 0.015);
+      sound([pos, left, str, f, v, r, j], at);
     }
-    anchor = pos;
-    started = ac.currentTime + 0.015 + wait;
     playTake(started);
     tick();
   } else if (preview && mode !== 2) {
@@ -847,15 +909,14 @@ function focus(j) {
   if (bowed()) $("closeup").textContent = "Fingerboard";
   if (bells()) $("closeup").textContent = "Bars";
   if (tapMode) resetTap();
-  if (playing && (solo || mode === 1)) seek(pos);
+  if (playing && (solo || mode === 1)) goOn();
 }
 // `told` says whether to mention the tuning the song needs.
 function load(i, told = false) {
   wanted = i;
   if (tracksBySong[i].stub) {
     pause();
-    fetchSong(i, told);
-    return;
+    return fetchSong(i, told);
   }
   notePanelState(false);
   if (tapMode) setTap(false);
@@ -899,7 +960,7 @@ function load(i, told = false) {
     b.onclick = () => {
       muted[j] = !muted[j];
       dirty = true;
-      if (playing) seek(pos);
+      if (playing) goOn();
     };
     $("mix").append(b);
     for (let [index, e] of events.entries()) {

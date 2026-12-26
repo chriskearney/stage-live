@@ -52,7 +52,10 @@ function loudness() {
 function clicks() {
   if (!clickBus) {
     clickBus = gain(1);
-    clickBus.connect(ac.destination);
+    // They bypass the compressors, but must not be there before the band.
+    const wait = ac.createDelay(0.1);
+    wait.delayTime.value = LOOK;
+    clickBus.connect(wait).connect(ac.destination);
   }
   return clickBus;
 }
@@ -142,14 +145,14 @@ for (const b of $("links").children) {
     links[n] = !links[n];
     press(b, links[n]);
     saveRig();
-    if (playing) seek(pos);
+    if (playing) goOn();
     else studio();
   };
 }
 $("standby").onclick = () => {
   standby = !standby;
   $("standby").setAttribute("aria-checked", String(standby));
-  if (playing) seek(pos);
+  if (playing) goOn();
 };
 
 /* Levels, eased the way a needle moves */

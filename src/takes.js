@@ -243,7 +243,7 @@ function showTake(take) {
     // Go there first: a passage is let go when the playhead is outside it.
     loopRange = [...take.range];
     pos = take.range[0];
-    setSpeed(take.speed);
+    setSpeed(take.speed, pos);
   } else takeOn = false;
   showScores();
   showTakes();
@@ -350,7 +350,7 @@ $("fixIt").onclick = () => {
   const [from] = loopRange;
   repeat = true;
   pos = from;
-  if (speed > 0.75) setSpeed(0.75);
+  if (speed > 0.75) setSpeed(0.75, from);
   $("face").scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" });
   playing ? seek(from) : toggle();
 };
@@ -393,7 +393,7 @@ function tapingFrame() {
   if (t.pcm) {
     t.track ??= trackPitch(t.pcm, 44100, hearingRange());
     const { hop, midi: all } = t.track,
-      until = Math.floor((ac.currentTime - started + LEAD) / hop);
+      until = Math.floor((ac.currentTime - lag - started + LEAD) / hop);
     for (let i = t.done ?? 0; i < until; i++)
       t.curve.midi[Math.round(((i * hop - LEAD) * 1000 * t.speed) / step)] =
         all[i];
@@ -465,7 +465,7 @@ function stopTake() {
 $("abSwitch").onclick = () => {
   takeOn = !takeOn;
   $("abSwitch").setAttribute("aria-checked", String(takeOn));
-  if (playing) seek(pos);
+  if (playing) goOn();
   dirty = true;
 };
 

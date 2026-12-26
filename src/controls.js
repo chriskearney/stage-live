@@ -21,7 +21,7 @@ $("follow").onchange = (e) => {
   if (!followAuto) keep(partKey(), fi);
   takesFor();
   if (deck === "training") enterTraining();
-  seek(pos);
+  goOn();
 };
 $("play").disabled = false;
 showPlay("play");
@@ -34,7 +34,7 @@ $("loop").onclick = () => {
   repeat = !repeat;
   // A phrase that Loop picked by itself is let go again.
   if (!repeat && loopRange?.auto) loopRange = null;
-  seek(pos);
+  goOn();
 };
 $("solo").onclick = () => {
   solo = !solo;
@@ -42,7 +42,7 @@ $("solo").onclick = () => {
     iso = -1;
     drumMenu();
   }
-  seek(pos);
+  goOn();
 };
 $("hands").onclick = () => {
   $("hands").classList.toggle("on");
@@ -151,6 +151,7 @@ function raiseCurtain() {
   setTimeout(() => old.remove(), 400);
 }
 function render() {
+  if (ac) followLag();
   tapFrame();
   jamFrame();
   tick();
@@ -163,9 +164,9 @@ function render() {
   if (!humanFits() && angle > 2) angle = 0;
   view = angleNow();
   if (playing) {
-    const beat = counted.filter((t) => t <= ac.currentTime).length;
-    if (counted.length && ac.currentTime < started)
-      showPlay("count", beat || 1);
+    const heard = ac.currentTime - lag;
+    if (counted.length && heard < started)
+      showPlay("count", counted.findLast(([when]) => when <= heard)?.[1] ?? 1);
     else showPlay("pause");
   }
   let key = [pos, bar, si, fi, view, mode, sheet.clientWidth, playing].join();
@@ -629,7 +630,7 @@ function hitTap() {
     toggle();
     return;
   }
-  let t = mode === 2 ? pos : anchor + (ac.currentTime - started) * 1000 * speed,
+  let t = mode === 2 ? pos : songAt(ac.currentTime - latency()),
     a = part[3],
     j = ix(a, t),
     best = null,

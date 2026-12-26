@@ -24,8 +24,8 @@ const shelf = (() => {
     });
   };
   return {
-    card: ({ id, name, artist, album, format, dur, tracks }) => ({
-      ...{ id, name, artist, album, format, dur },
+    card: ({ id, name, artist, album, format, dur, reader, tracks }) => ({
+      ...{ id, name, artist, album, format, dur, reader },
       tuned: songTuning({ tracks }),
       tracks: tracks.map(([label]) => [label]),
       mine: true,

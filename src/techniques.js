@@ -159,7 +159,7 @@ function express(e, s, when, dur, m, env, tail) {
       .connect(filter("lowpass", Math.min(6900, hz * 4.2)))
       .connect(blend)
       .connect(env);
-    upper.start(when, 0.012);
+    upper.start(when, row.lead + 0.012);
     register(upper);
   }
   let data = ph
@@ -243,7 +243,7 @@ $("plain").onclick = () => {
   $("plain").classList.toggle("on", !bypass);
   $("plain").textContent = bypass ? "Expression off" : "Expression on";
   dirty = true;
-  if (playing) seek(pos);
+  if (playing) goOn();
 };
 function endJam() {
   if (!jam) return;

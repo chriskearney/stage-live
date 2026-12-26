@@ -58,6 +58,9 @@ async function readScoreFile(file, scriptURL) {
     worker?.terminate();
   }
 }
+// Goes up when tabs are read better than before. A song that is already here is
+// then read once more when you open its file again.
+const READER = 2;
 const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 async function openFiles(list) {
   if (!list.length || importing) return;
@@ -73,6 +76,7 @@ async function openFiles(list) {
   let scriptURL,
     index = -1,
     added = 0,
+    renewed = 0,
     known = 0,
     stored = true;
   const failed = [];
@@ -87,7 +91,8 @@ async function openFiles(list) {
         throw Error("Choose a non-empty tab up to 8 MiB.");
       const id = await fingerprint(file, await file.arrayBuffer());
       index = tracksBySong.findIndex((s) => s.id === id && !s.gone);
-      if (index >= 0) {
+      const old = tracksBySong[index];
+      if (old && (!old.mine || old.reader === READER)) {
         known++;
         continue;
       }
@@ -95,8 +100,7 @@ async function openFiles(list) {
         new Blob([await window.decodeImporter()], { type: "text/javascript" }),
       );
       const score = await readScoreFile(file, scriptURL);
-      score.id = id;
-      score.mine = true;
+      Object.assign(score, { id, mine: true, reader: READER });
       const kept = await shelf.save(score).then(
         () => true,
         () => false,
@@ -104,6 +108,12 @@ async function openFiles(list) {
       stored &&= kept;
       // In a big batch only the card stays in memory until the song is opened.
       const entry = many && kept ? shelf.card(score) : score;
+      if (old) {
+        tracksBySong[index] = entry;
+        if (index === si) load(si);
+        renewed++;
+        continue;
+      }
       index = tracksBySong.push(entry) - 1;
       addEntry(entry, index);
       added++;
@@ -115,7 +125,7 @@ async function openFiles(list) {
   openButton.disabled = false;
   importing = false;
   if (added) navigator.storage?.persist?.().catch(() => {});
-  if (added || known) {
+  if (added || renewed || known) {
     $("filterSongs").value = "";
     $("filterSongs").dispatchEvent(new Event("input"));
   }
@@ -126,6 +136,7 @@ async function openFiles(list) {
     if (!$("library").open) openSongs();
     notifyImport(
       (added ? "Added " + count(added, "song") + ". " : "") +
+        (renewed ? "Read " + count(renewed, "song") + " again. " : "") +
         (known ? count(known, "song") + " already here. " : "") +
         (failed.length
           ? "Could not read " + failed.map(([name]) => name).join(", ") + "."
@@ -137,7 +148,7 @@ async function openFiles(list) {
   }
   if (failed.length) return notifyImport("Import failed. " + failed[0][1]);
   setBand(false);
-  load(index);
+  await load(index);
   $("library").close();
   const news = tuneNews();
   notifyImport(

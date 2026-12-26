@@ -8,6 +8,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:human": "node tests/human.mjs",
     "test:audio": "node tests/audio.mjs",
+    "test:clock": "node tests/clock.mjs",
     "test:takes": "node tests/takes.mjs",
     "test:live": "node tests/live.mjs",
     "test:small": "node tests/small.mjs",

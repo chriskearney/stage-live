@@ -82,7 +82,7 @@ $("feel").onclick = () => {
   $("feel").classList.toggle("on", detailed);
   $("feel").setAttribute("aria-pressed", String(detailed));
   dirty = true;
-  seek(pos, !playing);
+  playing ? goOn() : seek(pos, true);
 };
 $("fingerGuide").onclick = () => {
   $("fingerGuide").classList.toggle("on");

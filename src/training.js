@@ -221,7 +221,9 @@ function gradeDrill(blocks) {
     keep("best", JSON.stringify(bests));
   }
 }
-// Moves the drill on. Returns where it is, in seconds at full speed.
+// How long the drill has been going, as you hear it, in seconds
+const drillTime = () => ac.currentTime - lag - drillRun.start;
+// Moves the drill on.
 function drillFrame() {
   if (deck !== "training") return;
   if (tuning()) {
@@ -231,7 +233,7 @@ function drillFrame() {
   }
   if (drillRun) {
     const { start, long, rec, wait } = drillRun,
-      now = ac.currentTime - start;
+      now = drillTime();
     if (now < 0 && wait)
       showPlay("count", clamp(5 + Math.floor(now / 0.5), 1, 4));
     else showPlay("pause");
@@ -252,14 +254,12 @@ function drillFrame() {
         gradeDrill(blocks);
         stopDrill();
       }
+    } else if (repeat && now + lag >= long) {
+      drillRun.start += long + 0.25;
+      soundDrill(drillRun.start);
     } else if (now >= long) {
-      if (repeat) {
-        drillRun.start += long + 0.25;
-        soundDrill(drillRun.start);
-      } else {
-        drillRun = null;
-        showPlay("again");
-      }
+      drillRun = null;
+      showPlay("again");
     }
     if (drill) pos = drill.e[0] + clamp(now / long, 0.01, 0.98) * drill.e[1];
     dirty = true;
@@ -269,7 +269,7 @@ function drillFrame() {
   const lit = Math.round(
     8 *
       (drillRun
-        ? clamp((ac.currentTime - drillRun.start) / drillRun.long, 0, 1)
+        ? clamp(drillTime() / drillRun.long, 0, 1)
         : drillMine?.score || 0),
   );
   while ($("leds").children.length < 8)
@@ -528,7 +528,7 @@ const signed = (cents) => {
 // What the dial shows: [cents, words, good]
 function reading() {
   if (!drill) return [0, "", false];
-  const t = drillRun ? (ac.currentTime - drillRun.start) * speed : 0,
+  const t = drillRun ? drillTime() * speed : 0,
     want = drillRun && t > 0 ? drillLine(drill, clamp(t, 0, DRILL)) * 100 : 0,
     heard = ears.on && (!drillRun || drillRun.rec) ? listen() : null;
   if (
@@ -730,7 +730,7 @@ function drawGraph() {
       y(0) - y(LEAP),
     );
   if (drillRun) {
-    const t = (ac.currentTime - drillRun.start) * speed;
+    const t = drillTime() * speed;
     if (t >= 0 && t <= DRILL) {
       const at = x(t),
         v = y(drillLine(drill, t));

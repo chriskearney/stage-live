@@ -89,13 +89,27 @@ function timeline(score, settings) {
     const p = at(t);
     return Math.max(0, Math.round(p.ms + ((t - p.tick) * 60000) / 960 / p.bpm));
   };
-  const bars = played.map(({ start, masterBar: m }) => [
-    ms(start),
-    m.timeSignatureNumerator,
-    m.timeSignatureDenominator,
-    Math.round(at(start).bpm),
-    cleanText(m.section?.text),
-  ]);
+  const bars = played.map(({ start, end, masterBar: m }) => {
+    const n = m.timeSignatureNumerator,
+      beat = 3840 / m.timeSignatureDenominator,
+      bar = [
+        ms(start),
+        n,
+        m.timeSignatureDenominator,
+        Math.round(at(start).bpm),
+        cleanText(m.section?.text),
+      ];
+    // Its beats lie evenly between two bar lines. When they do not, because the
+    // tempo changes on the way or the song starts with a pickup, list them. A
+    // pickup is counted from its end.
+    const beats = Array.from({ length: n }, (_, i) => end - (n - i) * beat)
+      .filter((t) => t >= start)
+      .map(ms);
+    const gap = (ms(end) - ms(start)) / n,
+      even = beats.every((t, i) => Math.abs(t - ms(start) - i * gap) <= 1);
+    if (beats.length < n || !even) bar.push(beats);
+    return bar;
+  });
   const dur = ms(played.at(-1).end);
   if (!Number.isFinite(dur) || dur < 100 || dur > 7200000)
     throw Error("Unsupported running time.");

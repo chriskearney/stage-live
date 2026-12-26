@@ -187,7 +187,7 @@ function keysVoice(label, m, when, dur, env) {
     s.loopStart = row.start;
     s.loopEnd = row.end;
     s.connect(env);
-    return [s, type === 4 ? 0.94 : 0.73];
+    return [s, type === 4 ? 0.94 : 0.73, row.lead];
   }
   let o = ac.createOscillator(),
     voice = label.includes("guide");

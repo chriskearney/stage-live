@@ -102,22 +102,22 @@ function groupsOf(from, to) {
   return list;
 }
 // Seconds from the start of the passage to a moment of the song
-const secondsTo = (t) =>
-  (mode === 2 ? chartToAudio(t) - chartToAudio(lo) : (t - lo) / 1000) / speed;
+const secondsTo = (t, pace = speed) =>
+  (mode === 2 ? chartToAudio(t) - chartToAudio(lo) : (t - lo) / 1000) / pace;
 // A round through the passage. `start` is when it begins, on the clock that the
 // input uses as well. Notes before `from` are left out.
-function addRound(start, from = lo) {
+function addRound(start, from = lo, pace = speed) {
   const list = groupsOf(from - 1, hi - 1),
     delay = lateness(),
     round = {
-      ...{ start, delay, speed, from, to: hi },
+      ...{ start, delay, speed: pace, from, to: hi },
       ...{ first: live.groups.length, n: list.length, over: false },
       ...{ judged: 0, right: 0, heard: 0, lates: [] },
     };
   live.f.add(
     list.map((g) => ({
-      ...{ ...g, at: start + delay + secondsTo(g.t) },
-      long: g.d / 1000 / speed,
+      ...{ ...g, at: start + delay + secondsTo(g.t, pace) },
+      long: g.d / 1000 / pace,
     })),
   );
   live.groups.push(
@@ -190,12 +190,14 @@ function playFrame() {
     if (live.rounds.length && !live.ending) dropRounds();
     return;
   }
-  // A recording says only roughly how far it is.
+  // A recording says only roughly how far it is, and that is what you hear: it
+  // left as much earlier as the sound takes.
   const near = (a, b) => Math.abs(a - b) < (mode === 2 ? 0.08 : 0.005),
     start =
       mode === 2
         ? Math.max(ac.currentTime, started) +
-          (chartToAudio(lo) - local.currentTime) / speed
+          (chartToAudio(lo) - local.currentTime) / speed -
+          latency()
         : started + (lo - anchor) / 1000 / speed,
     again = start + secondsTo(hi);
   if (!near(start, live.start)) {
@@ -215,7 +217,8 @@ function playFrame() {
     };
   }
   const soon = repeat && live.mode === "along" && hi - pos < 1200 * speed;
-  if (soon && !live.rounds.some((r) => near(r.start, again))) addRound(again);
+  if (soon && !live.rounds.some((r) => near(r.start, again)))
+    addRound(again, lo, rampUp(speed));
   drawYou();
   // Is anything coming in at all?
   const now = performance.now();
@@ -626,7 +629,7 @@ function hearDue() {
 }
 function hearGuide() {
   live.guide = !live.guide;
-  if (playing) seek(pos);
+  if (playing) goOn();
   dirty = true;
 }
 $("liveDo").onclick = () => {

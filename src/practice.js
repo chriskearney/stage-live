@@ -1,8 +1,8 @@
 // Practice tools: loop any passage, find riffs, ramp the speed, count in, keep
 // time, explain each move, and line a recording up with the chart.
 let loopRange = null, // [from ms, to ms, first bar, last bar]
-  counted = [], // when each click of the count-in sounds
-  clicked = -1,
+  pulse = [], // every beat of the song: [ms, its number in the bar]
+  counted = [], // the clicks of the count-in: [when, what to say]
   syncPoints = [];
 const fingerNames = ["index", "middle", "ring", "pinky"];
 const barEnd = (i) => song.bars[i + 1]?.[0] ?? song.dur;
@@ -128,7 +128,7 @@ function loopEdge(which) {
   if (!which && (to < from || !loopRange)) to = from;
   loopRange = [song.bars[from][0], barEnd(to), from, to];
   repeat = true;
-  seek(clamp(pos, loopRange[0], loopRange[1] - 1));
+  seek(clamp(here(), loopRange[0], loopRange[1] - 1));
 }
 $("riffs").onchange = (e) => {
   if (!e.target.value) return;
@@ -141,32 +141,41 @@ $("riffs").onchange = (e) => {
 $("loopA").onclick = () => loopEdge(0);
 $("loopB").onclick = () => loopEdge(1);
 
-/* Speed, with an optional step up after every clean pass of the loop. */
-function setSpeed(v) {
-  speed = clamp(Math.round(v * 100) / 100, 0.2, 1.2);
-  $("speed").value = speed;
-  seek(pos);
+/* Speed, with an optional step up after every pass of the loop. */
+function showSpeed(v) {
+  speed = v;
+  $("speed").value = v;
 }
-function loopPassed() {
-  if (!isOn("ramp") || speed >= 1) return false;
-  speed = Math.min(1, Math.round((speed + 0.05) * 100) / 100);
-  $("speed").value = speed;
-  seek(lo);
-  return true;
+function setSpeed(v, at = here()) {
+  showSpeed(clamp(Math.round(v * 100) / 100, 0.2, 1.2));
+  seek(at);
 }
+const rampUp = (v) =>
+  isOn("ramp") && v < 1 ? Math.min(1, Math.round(v * 100 + 5) / 100) : v;
 $("ramp").onclick = () => {
   flip("ramp");
   if (isOn("ramp") && !repeat) $("loop").click();
   if (isOn("ramp") && speed > 0.95) setSpeed(0.6);
+  // What is booked for the next pass has the wrong speed now.
+  else if (playing && mode !== 2) goOn();
 };
 
 /* Count-in and click */
+// They lie evenly in a bar unless it lists its own: then the tempo changes inside
+// it, or it is a pickup, which has only the last beats of a bar or none.
+function beatsOf(i) {
+  const [start, n, , , , own] = song.bars[i],
+    gap = (barEnd(i) - start) / n,
+    all = own || Array.from({ length: n }, (_, b) => start + b * gap);
+  return all.map((t, b) => [t, n - all.length + b]);
+}
+// A microphone hears the click, too. Far above all that a guitar plays it does no
+// harm.
+const highClick = () => ears.on && !bandMayPlay();
 function tock(when, strong) {
   const o = ac.createOscillator(),
     a = gain(0),
-    // A microphone hears the click, too. Far above all that a guitar plays it
-    // does no harm.
-    high = ears.on && !bandMayPlay(),
+    high = highClick(),
     loud = (strong ? 0.34 : 0.2) * (high ? 2 : 1);
   o.frequency.value = (strong ? 1760 : 1175) + (high ? 7600 : 0);
   a.gain.setValueAtTime(0, when);
@@ -180,39 +189,72 @@ function tock(when, strong) {
   voices.add(o);
   o.start(when);
   o.stop(when + 0.06);
+  return o;
 }
-// Clicks one bar, or two short ones, and says how many seconds that takes.
+// Counts from a beat 1 on: a bar, and more where bars are short or the music
+// starts in the middle of one. Says when it starts.
 function countBar() {
-  const [start, beats] = song.bars[bar],
-    gap = (barEnd(bar) - start) / beats / speed / 1000,
-    n = beats < 3 ? beats * 2 : beats,
-    from = ac.currentTime + 0.06;
-  counted = Array.from({ length: n }, (_, i) => from + i * gap);
-  counted.forEach((t, i) => tock(t, i % beats === 0));
-  return 0.045 + n * gap;
+  if (!pulse.length) return ac.currentTime + SOON;
+  const i = ix(pulse, pos + 1),
+    n = song.bars[bar][1],
+    [first, nr] = pulse[Math.max(0, i)],
+    beat = (pulse[Math.max(0, i) + 1]?.[0] ?? song.dur) - first,
+    // Beats from the last one until the music starts. A pickup starts ahead of
+    // the first.
+    into = (pos - first) / beat + (i < 0),
+    onBeat = into * beat < 2;
+  let count = (i < 0 ? nr + n - 1 : nr) + !onBeat;
+  while (count < Math.max(3, n - 1)) count += n;
+  const from = ac.currentTime + 0.06,
+    gap = beat / speed / 1000;
+  counted = Array.from({ length: count }, (_, j) => [
+    from + j * gap,
+    (j % n) + 1,
+  ]);
+  for (const [when, say] of counted) tock(when, say === 1);
+  return from + (count - 1 + (onBeat ? 1 : into)) * gap;
 }
-setInterval(() => {
-  const on = isOn("click") || taping || (timed() && !bandMayPlay());
-  if (!playing || !on || !ac || ac.currentTime < started)
-    return void (clicked = -1);
-  const now =
-    mode === 2
-      ? audioToChart(local.currentTime)
-      : anchor + (ac.currentTime - started) * 1000 * speed;
-  const b = Math.max(0, ix(song.bars, now + 90 * speed));
-  for (const i of [b, b + 1]) {
-    if (!song.bars[i]) continue;
-    const [start, beats] = song.bars[i],
-      gap = (barEnd(i) - start) / beats;
-    for (let n = 0; n < beats; n++) {
-      const t = start + n * gap,
-        wait = (t - now) / 1000 / speed;
-      if (wait < 0 || wait > 0.11 || t >= hi || t === clicked) continue;
-      clicked = t;
-      tock(ac.currentTime + wait, n === 0);
-    }
+let clicked = -1, // when the last click that is booked will sound
+  clickKind = "",
+  drift = 0; // how far the audio clock is ahead of a recording's
+// Clicks are handed over even earlier than notes: nothing may hold them up.
+function bookClicks() {
+  const on = isOn("click") || taping || (timed() && !bandMayPlay()),
+    kind = on ? (highClick() ? "high" : "normal") : "",
+    now = ac.currentTime;
+  if (kind !== clickKind) {
+    for (const o of voices) if (o.click > now) o.stop();
+    clicked = now;
+    clickKind = kind;
   }
-}, 25);
+  if (!on) return;
+  const until = now + (mode === 2 ? 0.3 : 1.2),
+    // The beats from here to the end. `when` says when each one sounds.
+    book = (from, when) => {
+      for (let i = ix(pulse, from - 2) + 1; pulse[i]?.[0] < hi - 2; i++) {
+        const at = when(pulse[i][0]);
+        if (at > until) return;
+        if (at < now - 0.065 || at < clicked + 0.015) continue;
+        tock(Math.max(now, at), pulse[i][1] === 0).click = clicked = at;
+      }
+    };
+  if (mode === 2) {
+    if (local.paused || now < started) return;
+    // Both clocks move in steps, so go by what they are apart on average. That of
+    // a recording tells what you hear. A click has to leave earlier for that.
+    const apart = now - local.currentTime / speed;
+    drift = Math.abs(apart - drift) > 0.06 ? apart : mix(drift, apart, 0.1);
+    const leave = drift - latency();
+    return book(pos, (t) => leave + chartToAudio(t) / speed);
+  }
+  for (const [at, from, pace] of passes()) {
+    if (at > until) return;
+    book(
+      from + Math.max(0, now - at) * 1000 * pace,
+      (t) => at + (t - from) / 1000 / pace,
+    );
+  }
+}
 for (const id of ["countIn", "click"]) $(id).onclick = () => flip(id);
 
 /* Coach: the current and the next move in words */
@@ -404,6 +446,7 @@ $("syncClear").onclick = () => {
 
 /* Hooks called by the player */
 function practiceReset() {
+  pulse = song.bars.flatMap((_, i) => beatsOf(i));
   loopRange = null;
   if (isOn("ramp")) flip("ramp");
   coachKey = "";

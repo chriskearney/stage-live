@@ -341,6 +341,38 @@ try {
     (n) => document.querySelectorAll("#list button").length === n,
     had + 1,
   );
+  // What an older reader has left here is read again when its file comes back.
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        indexedDB.open("stage-live", 1).onsuccess = ({ target }) => {
+          const names = ["cards", "songs"],
+            task = target.result.transaction(names, "readwrite");
+          for (const name of names) {
+            const store = task.objectStore(name);
+            store.getAll().onsuccess = ({ target }) => {
+              for (const song of target.result)
+                store.put({ ...song, reader: 1, dur: 1234 });
+            };
+          }
+          task.oncomplete = done;
+        };
+      }),
+  );
+  await page.reload();
+  await page.waitForSelector("main:not([inert])");
+  for (const again of [true, false]) {
+    await page.setInputFiles("#scoreFile", "tests/relay.gp4");
+    await page.waitForFunction(() =>
+      /Relay · .* Relay is in Drop D/.test(
+        document.querySelector("#notice").textContent,
+      ),
+    );
+    assert((await page.getAttribute("#seek", "max")) > 13000);
+    assert.equal(await songs(), had + 1);
+    if (again) await page.reload();
+    await page.waitForSelector("main:not([inert])");
+  }
   if (process.env.TEST_LIBRARY) {
     await page.goto(pathToFileURL(resolve("dist/My-Stage.html")).href);
     await page.waitForSelector("main:not([inert])");

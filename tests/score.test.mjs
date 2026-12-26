@@ -91,3 +91,35 @@ test("moves a chord note nobody could reach to the same pitch under the hand", (
     ],
   );
 });
+
+test("lists the beats of a bar that are not evenly spread", () => {
+  const read = (tex) => {
+    const reader = new importer.AlphaTexImporter();
+    reader.initFromString(tex, new Settings());
+    return readScore(
+      new exporter.Gp7Exporter().export(reader.readScore(), new Settings()),
+      "beats.gp",
+    ).bars;
+  };
+  // 120 beats a minute, and 60 from the third beat on
+  const bars = read(
+    "\\tempo 120 . 1.1.4 1.1.4 1.1.4 {tempo 60} 1.1.4 | 1.1.1 {tempo 120} | 1.1.1",
+  );
+  assert.deepEqual(bars[0][5], [0, 500, 1000, 2000]);
+  assert.equal(bars[1][0], 3000);
+  assert.equal(bars[1][5], undefined, "even beats need no list");
+  // A pickup of half a beat has no beat of its own, one of two beats has the
+  // last two.
+  const half = read("\\tempo 120 . \\ac 1.1.8 | 1.1.1 | 1.1.1");
+  assert.deepEqual(
+    half.map((b) => [b[0], b[5]]),
+    [
+      [0, []],
+      [250, undefined],
+      [2250, undefined],
+    ],
+  );
+  const two = read("\\tempo 120 . \\ac 1.1.4 1.1.4 | 1.1.1");
+  assert.deepEqual(two[0][5], [0, 500]);
+  assert.equal(two[1][0], 1000);
+});

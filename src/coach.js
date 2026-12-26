@@ -27,7 +27,10 @@ function coachRound(words) {
   loopRange = range;
   repeat = false;
   pos = range[0];
-  setSpeed(tutor.focus ? Math.max(SLOWEST, tutor.speed - 0.1) : tutor.speed);
+  setSpeed(
+    tutor.focus ? Math.max(SLOWEST, tutor.speed - 0.1) : tutor.speed,
+    pos,
+  );
   if (!playing) toggle();
 }
 // Play was pressed. In another passage than the coach's, it starts there.
@@ -221,7 +224,9 @@ async function testTiming() {
     first = ac.currentTime + 0.3,
     clicks = Array.from({ length: 12 }, (_, i) => first + i * 0.6),
     until = (t) =>
-      new Promise((done) => setTimeout(done, (t - ac.currentTime) * 1000)),
+      new Promise((done) =>
+        setTimeout(done, (t + lag - ac.currentTime) * 1000),
+      ),
     say = (words) => {
       $("timingSays").textContent = words;
     };
